@@ -17,6 +17,82 @@ const pool = new Pool({
   database: process.env.DB_NAME,
 });
 
+// Auto-create tables on startup if they don't exist
+async function initDb() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schemes (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        description_en TEXT,
+        translations JSONB DEFAULT '{}'::jsonb,
+        who_can_apply TEXT,
+        benefit TEXT,
+        docs_needed JSONB DEFAULT '[]'::jsonb,
+        audience TEXT,
+        due_date DATE,
+        posted_at TIMESTAMP DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS works (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        progress INT DEFAULT 0,
+        budget TEXT DEFAULT ''
+      );
+
+      CREATE TABLE IF NOT EXISTS complaints (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(20) UNIQUE NOT NULL,
+        category TEXT NOT NULL,
+        work_id INT REFERENCES works(id) ON DELETE SET NULL,
+        description TEXT NOT NULL,
+        photo_url TEXT DEFAULT '',
+        status VARCHAR(10) DEFAULT 'new',
+        assignee TEXT,
+        escalated BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT NOW(),
+        deadline TIMESTAMP DEFAULT (NOW() + INTERVAL '15 days'),
+        resolved_at TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS complaint_logs (
+        id SERIAL PRIMARY KEY,
+        complaint_code VARCHAR(20) REFERENCES complaints(code) ON DELETE CASCADE,
+        actor TEXT NOT NULL,
+        message TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    // Add sample schemes if empty
+    const sc = await pool.query('SELECT COUNT(*) FROM schemes');
+    if (Number(sc.rows[0].count) === 0) {
+      await pool.query(`
+        INSERT INTO schemes (name, description_en, benefit, who_can_apply, audience) VALUES
+        ('Lakshmir Bhandar', 'Monthly financial assistance for women heads of households in West Bengal.', '₹1,000 – ₹1,200 / month', 'Women aged 25–60 years', 'Women'),
+        ('PM Awas Yojana – Gramin', 'Financial help to build a pucca house for rural families without permanent housing.', '₹1,20,000 housing grant', 'Families living in kutcha houses', 'Housing'),
+        ('Krishak Bandhu', 'Direct income support and crop insurance for registered farmers.', '₹4,000 – ₹10,000 / year', 'Farmers with agricultural land', 'Farmers')
+      `);
+    }
+
+    // Add sample works if empty
+    const wc = await pool.query('SELECT COUNT(*) FROM works');
+    if (Number(wc.rows[0].count) === 0) {
+      await pool.query(`
+        INSERT INTO works (name, progress, budget) VALUES
+        ('Ward 7 Drain Repair', 75, '₹2.4 Lakh'),
+        ('Solar Street Lights – Main Road', 40, '₹1.8 Lakh'),
+        ('Primary School Drinking Water Tank', 90, '₹3.1 Lakh')
+      `);
+    }
+
+    console.log('Database tables verified/created successfully.');
+  } catch (err) {
+    console.error('Database init error:', err.message);
+  }
+}
+
 // Helper: generate anonymous complaint code like PS-4H7K-21
 function newCode() {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -158,6 +234,7 @@ app.get('/api/block/dashboard', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
 // 10. Bhashini API translation endpoint (en -> hi / bn / ne)
 app.post('/api/translate', async (req, res) => {
   try {
@@ -205,6 +282,7 @@ app.post('/api/translate', async (req, res) => {
     res.status(500).json({ ok: false, error: err.message });
   }
 });
+
 // Cron job: run every day at midnight to auto-escalate overdue complaints (>15 days)
 cron.schedule('0 0 * * *', async () => {
   await pool.query(
@@ -215,4 +293,6 @@ cron.schedule('0 0 * * *', async () => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Panchayat Setu API running on http://localhost:${PORT}`));
+initDb().then(() => {
+  app.listen(PORT, () => console.log(`Panchayat Setu API running on http://localhost:${PORT}`));
+});
