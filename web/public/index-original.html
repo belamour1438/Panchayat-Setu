@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panchayat Setu prototype</title>
+<meta name="claude:search" content="A working prototype of Panchayat Setu, a local-governance app backed by a shared live database. A citizen phone app with sign-in, plain-language scheme alerts in four languages, a step-by-step eligibility check, anonymous complaints with tracking codes and works ratings; a Panchayat office inbox with SLA clocks, replies and proof; and a Block dashboard with escalations, charts and a CSV report. Swiss-style ink, off-white and electric-blue product UI.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+window.onerror = function(msg, url, line) {
+  var m = document.getElementById('mode');
+  if (m && m.querySelector('span')) m.querySelector('span').textContent = 'ERR L' + line + ': ' + msg;
+};
+</script>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#F7F7F5,#111214);--ink:light-dark(#111214,#EDEDEA);--mute:light-dark(#55575C,#A0A2A8);
+--line:light-dark(#D6D7D3,#2A2B30);--card:light-dark(#FFFFFF,#18191C);--soft:light-dark(#ECECE9,#202125);
+--blue:#2D5BFF;--bsoft:light-dark(#E8EDFF,#1C2547);--bdeep:light-dark(#1F3FBF,#8FA6FF);
+--red:light-dark(#B8371F,#F07A63);--rsoft:light-dark(#F8E1DA,#3B211C);--amber:light-dark(#8A5A00,#E8B455);--asoft:light-dark(#FBEFD6,#3A2E1A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}html{scroll-padding-top:130px}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans Devanagari","Noto Sans Bengali",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Inter Tight",system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0;letter-spacing:-.03em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:max(16px,3vw)}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.scroll{overflow-x:auto}
+.note{font-size:13px;color:var(--mute)}
+.mono{font-family:"Inter Tight",sans-serif;font-weight:600;letter-spacing:.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hide{display:none!important}
+
+/* header */
+header{background:#111214;color:#F7F7F5;position:sticky;top:0;z-index:20}@media(max-width:700px){header{position:static}html{scroll-padding-top:0}}
+.top{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding-block:12px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand b{font:600 19px "Inter Tight",sans-serif;letter-spacing:-.02em}
+.brand small{display:block;color:#9C9EA4;font-size:13px}
+.mark{width:34px;height:34px;background:var(--blue);display:grid;place-items:center;color:#fff;flex:none}
+.mark svg{width:22px;height:22px;stroke-width:2.2}
+.mode{display:flex;align-items:center;gap:8px;font-size:13px;color:#C9CAD0;border:1px solid #2E3036;padding:6px 10px;min-height:36px}
+.mode i{width:8px;height:8px;border-radius:50%;background:#8D8F97}
+.mode.live i{background:#8FA6FF;box-shadow:0 0 0 4px rgba(143,166,255,.18)}
+.clock{display:flex;align-items:center;gap:6px;border:1px solid #2E3036;padding:4px 4px 4px 10px;font-size:14px}
+.clock strong{font-weight:600;font-variant-numeric:tabular-nums}
+.clock button{background:var(--blue);color:#fff;border:0;padding:6px 10px;font-weight:600;font-size:14px;min-height:34px}
+.clock .ghost{background:transparent;color:#C9CAD0;border:1px solid #3A3D46}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs a{flex:none;color:#B9BAC0;text-decoration:none;padding:11px 14px 12px;border-bottom:2px solid transparent;font-weight:500;display:flex;gap:8px;align-items:center}
+nav.tabs a[aria-current=page]{color:#fff;border-color:var(--blue)}
+nav.tabs a span{font-size:13px;color:#7D7F87;font-weight:400}
+nav.tabs a em{font-style:normal;font-size:12px;background:#B8371F;color:#fff;padding:0 6px;border-radius:9px;font-weight:600}
+
+main{padding-block:24px 56px}
+.view{display:none}.view.on{display:block}
+.lede{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.lede h1{font-size:clamp(28px,3.4vw,42px)}
+.lede p{margin:6px 0 0;color:var(--mute);max-width:64ch}
+
+.btn{border:0;padding:10px 16px;font-weight:600;min-height:44px;display:inline-flex;gap:8px;align-items:center;justify-content:center;font-size:15px;border-radius:2px}
+.btn.blue{background:var(--blue);color:#fff}
+.btn.ink{background:var(--ink);color:var(--bg)}
+.btn.line{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.wide{width:100%}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.field{width:100%;border:1px solid var(--line);padding:10px 12px;font-size:16px;background:var(--card);border-radius:2px;min-height:44px}
+textarea.field{min-height:96px;resize:vertical}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:2px 9px;white-space:nowrap;border-radius:2px}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.p-new{background:var(--soft);color:var(--ink)}
+.p-prog{background:var(--bsoft);color:var(--bdeep)}
+.p-esc{background:var(--rsoft);color:var(--red)}
+.p-res{background:var(--ink);color:var(--bg)}
+.chip{border:1px solid var(--line);background:transparent;padding:6px 12px;font-size:14px;min-height:36px;border-radius:2px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+
+/* citizen layout */
+.cit{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media(max-width:860px){.cit{grid-template-columns:minmax(0,1fr)}}
+.phone{background:#111214;border-radius:46px;padding:11px;box-shadow:0 30px 60px -30px rgba(17,18,20,.55),inset 0 0 0 2px #2E3139;max-width:400px;width:100%;margin-inline:auto;position:sticky;top:120px}
+.screen{background:#fff;color:#111214;border-radius:35px;height:min(800px,calc(100vh - 150px));min-height:620px;display:flex;flex-direction:column;overflow:hidden;position:relative;
+ --card:#fff;--soft:#F1F1EE;--line:#E2E3DF;--mute:#55575C;--ink:#111214;--bg:#fff;--bsoft:#E8EDFF;--bdeep:#1F3FBF;--red:#B8371F;--rsoft:#F8E1DA;--amber:#8A5A00;--asoft:#FBEFD6;color-scheme:light}
+.sbar{display:flex;justify-content:space-between;align-items:center;padding:12px 26px 4px;font-size:13px;font-weight:600}
+.sbar i{width:92px;height:24px;background:#111214;border-radius:14px;display:block}
+.sbar span:last-child{display:flex;gap:6px;align-items:center}
+.appbar{display:flex;align-items:center;gap:8px;padding:6px 16px 10px;border-bottom:1px solid var(--line)}
+.appbar h2{font-size:18px;margin-right:auto}
+.appbar .mark{width:28px;height:28px}.appbar .mark svg{width:18px;height:18px}
+.iconbtn{width:44px;height:44px;border:0;background:transparent;display:grid;place-items:center;position:relative;border-radius:2px}
+.iconbtn b{position:absolute;top:6px;right:5px;min-width:17px;height:17px;padding:0 4px;background:var(--blue);color:#fff;border-radius:9px;font-size:11px;line-height:17px;text-align:center}
+.pbody{flex:1;overflow-y:auto;padding:14px 16px 18px;scrollbar-width:thin}
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:#fff;padding:4px 4px 14px}
+.tabbar button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:var(--mute);padding:6px 0;min-height:48px}
+.tabbar button.on{color:#111214;font-weight:600}
+.tabbar button.on svg{color:var(--blue)}
+.sheet{position:absolute;inset:0;background:rgba(17,18,20,.35);display:flex;align-items:flex-end;z-index:6}
+.sheet>div{background:#fff;width:100%;max-height:80%;overflow:auto;padding:8px 16px 20px;border-radius:18px 18px 0 0}
+.sheet .grab{width:40px;height:4px;background:#D6D7D3;border-radius:2px;margin:6px auto 12px}
+.toast{position:absolute;left:12px;right:12px;top:44px;background:#111214;color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);transform:translateY(-16px);opacity:0;pointer-events:none;transition:transform .3s,opacity .3s;z-index:7;cursor:pointer;border-radius:14px}
+.toast.on{transform:none;opacity:1;pointer-events:auto}
+.toast .mark{width:28px;height:28px}.toast .mark svg{width:16px;height:16px}
+.toast b{display:block;font-size:14px}.toast span{font-size:13px;color:#C9CAD0}
+
+.lang{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.lang button{border:1px solid var(--line);background:#fff;padding:5px 11px;font-size:14px;min-height:34px;border-radius:2px}
+.lang button.on{background:#111214;color:#fff;border-color:#111214}
+.hello{font:600 26px/1.1 "Inter Tight",sans-serif;letter-spacing:-.03em;margin:2px 0}
+.where{color:var(--mute);font-size:14px;margin:0 0 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.off{font-size:12px;background:var(--soft);padding:1px 7px;border-radius:2px}
+.search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);padding:0 12px;margin-bottom:14px;min-height:44px;border-radius:2px}
+.search input{border:0;outline:0;flex:1;font-size:16px;background:none;min-height:42px}
+.hero{background:#111214;color:#fff;padding:16px;margin-bottom:14px;border-radius:4px}
+.hero .tag{display:inline-flex;gap:6px;align-items:center;background:var(--blue);color:#fff;font-size:12.5px;font-weight:600;padding:2px 8px}
+.hero .tag svg{width:15px;height:15px}
+.hero h3{font-size:20px;margin:10px 0 6px}
+.hero p{margin:0 0 12px;color:#D4D4D8;font-size:15px}
+.hero .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:16px}
+.qa button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;line-height:1.2;text-align:center;padding:6px 2px;min-height:44px}
+.qa .ic{width:48px;height:48px;background:var(--bsoft);color:var(--bdeep);display:grid;place-items:center;border-radius:4px}
+.qa button:disabled{opacity:.45}
+.sec{font:600 15px "Inter Tight",sans-serif;margin:8px 0 8px;display:flex;justify-content:space-between;align-items:baseline;letter-spacing:-.01em}
+.sec a{font:500 14px Inter,sans-serif;color:var(--bdeep);cursor:pointer}
+.rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px 14px;padding:0 16px 4px;scrollbar-width:none}
+.rail>button{flex:0 0 72%;scroll-snap-align:start}
+.list{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line)}
+.sc{background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;text-align:left;width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:start}
+.rail .sc{border:1px solid var(--line);padding:12px;border-radius:4px;min-height:128px;align-content:start}
+.sc b{font:600 16px/1.25 "Inter Tight",sans-serif;letter-spacing:-.01em}
+.sc p{margin:0;font-size:14px;color:var(--mute);grid-column:1/-1;line-height:1.4}
+.sc .tags{grid-column:1/-1;display:flex;gap:6px;margin-top:4px}
+.tg{font-size:12px;color:var(--mute);border:1px solid var(--line);padding:0 6px;border-radius:2px}
+.due{font-size:12.5px;font-weight:600;background:var(--soft);padding:2px 7px;white-space:nowrap;border-radius:2px}
+.due.soon{background:var(--bsoft);color:var(--bdeep)}
+.due.gone{background:var(--soft);color:var(--mute)}
+.new{font-size:12px;font-weight:600;color:var(--bdeep)}
+.back{border:0;background:none;display:flex;align-items:center;gap:4px;padding:4px 0 8px;font-weight:600;min-height:44px}
+.facts{border-top:1px solid var(--line);margin:14px 0}
+.facts div{padding:11px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:92px 1fr;gap:10px;font-size:15px}
+.facts dt{color:var(--mute);font-size:13px;padding-top:2px}
+.facts dd{margin:0}
+.big{font:600 27px/1.1 "Inter Tight",sans-serif;letter-spacing:-.03em;margin:8px 0}
+.plain{font-size:16px;margin:0 0 4px}
+.listen{display:flex;align-items:center;gap:10px;background:var(--soft);padding:8px 10px;margin:12px 0;border-radius:4px}
+.listen button{width:40px;height:40px;border-radius:50%;border:0;background:#111214;color:#fff;display:grid;place-items:center}
+.wave{flex:1;height:22px;display:flex;align-items:center;gap:3px}
+.wave i{flex:1;background:#C4C4BF;border-radius:1px;transition:background .2s}
+.wave.play i{background:var(--blue);animation:wv .9s ease-in-out infinite alternate}
+.wave.play i:nth-child(3n){animation-delay:.2s}.wave.play i:nth-child(3n+1){animation-delay:.45s}
+@keyframes wv{to{transform:scaleY(.4)}}
+.docs label{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;min-height:44px}
+.docs input{width:20px;height:20px;accent-color:#2D5BFF}
+.prog{height:4px;background:var(--soft);margin:0 0 16px}
+.prog i{display:block;height:100%;background:var(--blue);transition:width .3s}
+.stepl{font-size:13px;color:var(--mute);margin-bottom:6px}
+.qbig{font:600 22px/1.2 "Inter Tight",sans-serif;letter-spacing:-.02em;margin:0 0 16px}
+.opts{display:grid;gap:8px}
+.opts button{border:1px solid var(--line);background:#fff;padding:14px;text-align:left;font-size:16px;min-height:52px;display:flex;gap:10px;align-items:center;border-radius:4px}
+.opts button.on{border-color:#111214;box-shadow:inset 0 0 0 1px #111214}
+.opts.g2{grid-template-columns:1fr 1fr}
+.opts .ic{width:34px;height:34px;background:var(--bsoft);color:var(--bdeep);display:grid;place-items:center;flex:none;border-radius:2px}
+.agev{font:600 48px/1 "Inter Tight",sans-serif;letter-spacing:-.03em;text-align:center;margin:10px 0}
+input[type=range]{width:100%;accent-color:#2D5BFF;height:36px}
+.navrow{display:flex;gap:8px;margin-top:18px}
+.navrow .btn{flex:1}
+.res{border:0;border-bottom:1px solid var(--line);background:none;padding:12px 0;display:flex;gap:12px;align-items:center;width:100%;text-align:left}
+.res .ok{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;flex:none}
+.res.no{opacity:.5}.res.no .ok{background:var(--soft);color:var(--mute)}
+.res b{display:block;font:600 15px/1.25 "Inter Tight",sans-serif}
+.res span{font-size:13px;color:var(--mute)}
+.score{display:flex;align-items:baseline;gap:8px;margin:4px 0 12px}.score b{font:600 40px/1 "Inter Tight",sans-serif;letter-spacing:-.03em}
+.priv{display:flex;gap:10px;background:var(--bsoft);padding:12px;font-size:14px;margin:12px 0;color:#1B2A66;border-radius:4px}
+.priv svg{color:var(--bdeep);margin-top:1px}
+.warn{display:flex;gap:10px;background:var(--asoft);padding:10px 12px;font-size:14px;margin:8px 0;color:#5A3B00;border-radius:4px}
+.photo{display:flex;gap:10px;align-items:center;border:1px dashed #BDBEB9;padding:10px 12px;cursor:pointer;min-height:56px;border-radius:4px;position:relative}
+.photo img{width:52px;height:52px;object-fit:cover}
+.photo input{position:absolute;opacity:0;width:1px;height:1px}
+.code{background:#111214;color:#fff;padding:20px;text-align:center;margin:12px 0;border-radius:4px}
+.code .c{font:600 32px/1 "Inter Tight",sans-serif;letter-spacing:.06em;color:#8FA6FF;margin:10px 0 6px}
+.code p{margin:0;font-size:14px;color:#C9CAD0}
+.tl{list-style:none;margin:14px 0;padding:0}
+.tl li{position:relative;padding:0 0 16px 28px}
+.tl li::before{content:"";position:absolute;left:8px;top:20px;bottom:-2px;width:1px;background:var(--line)}
+.tl li:last-child::before{display:none}
+.tl li>i{position:absolute;left:1px;top:4px;width:15px;height:15px;border-radius:50%;border:2px solid #C4C4BF;background:#fff}
+.tl li.done>i{background:#111214;border-color:#111214}
+.tl li.esc>i{background:var(--red);border-color:var(--red)}
+.tl li.cur>i{background:var(--blue);border-color:var(--blue)}
+.tl b{display:block;font-size:15px}
+.tl span{font-size:13px;color:var(--mute)}
+.tl q{display:block;margin-top:6px;background:var(--soft);padding:8px 10px;font-size:14px;quotes:none;border-radius:2px}
+.stars{display:flex;gap:4px}
+.stars button{border:0;background:none;width:40px;height:40px;display:grid;place-items:center;color:#C4C4BF;padding:0}
+.stars button.on{color:var(--blue)}
+.stars svg{width:28px;height:28px;fill:currentColor;stroke:none}
+.bar4{height:6px;background:var(--soft);border-radius:1px;overflow:hidden}.bar4 i{display:block;height:100%;background:var(--blue)}
+.wk{border:0;border-bottom:1px solid var(--line);background:none;padding:12px 0;text-align:left;width:100%;display:grid;gap:6px}
+.wk b{font:600 15px "Inter Tight",sans-serif}
+.wk .meta{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);gap:8px}
+.otp{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}
+.otp input{text-align:center;font:600 22px "Inter Tight",sans-serif;padding:8px 0;border:1px solid var(--line);min-height:52px;border-radius:4px;width:100%}
+.splash{display:flex;flex-direction:column;justify-content:space-between;height:100%;padding:24px 4px 4px}
+.splash .mark{width:56px;height:56px}.splash .mark svg{width:34px;height:34px}
+.splash h1{font-size:34px;margin:18px 0 8px}
+
+/* presenter rail */
+.side h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:8px}
+.side>p{color:var(--mute);margin:0 0 18px;max-width:58ch}
+.steps{list-style:none;padding:0;margin:0 0 22px;border-top:1px solid var(--line)}
+.steps button{width:100%;text-align:left;display:grid;grid-template-columns:36px 1fr auto;gap:2px 14px;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 4px;align-items:center}
+.steps button:hover{background:var(--card)}
+.steps .n{grid-row:span 2;width:36px;height:36px;background:var(--bsoft);color:var(--bdeep);display:grid;place-items:center}
+.steps b{font:600 16px "Inter Tight",sans-serif;letter-spacing:-.01em}
+.steps span{font-size:14px;color:var(--mute)}
+.steps b,.steps span{grid-column:2}.steps .n{grid-column:1;grid-row:1/3}.steps em{grid-column:3;grid-row:1/3;font-style:normal;color:var(--mute)}
+.pipe{background:var(--card);border:1px solid var(--line);padding:16px 18px;margin-bottom:18px}
+.pipe h3{font-size:16px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pipe ol{list-style:none;margin:12px 0 0;padding:0}
+.pipe li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;padding:6px 0;font-size:14px;align-items:start;opacity:.35;transition:opacity .25s}
+.pipe li.ok{opacity:1}
+.pipe li i{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;margin-top:2px}
+.pipe li.ok i{background:var(--blue);border-color:var(--blue);color:#fff}
+.pipe li i svg{width:12px;height:12px;stroke-width:3}
+.pipe li small{color:var(--mute);font-variant-numeric:tabular-nums}
+.feed{border-top:1px solid var(--line)}
+.feed div{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
+.feed .who{font-size:12px;font-weight:600;color:var(--bdeep);background:var(--bsoft);padding:0 6px;border-radius:2px}
+.feed .who.block{color:var(--red);background:var(--rsoft)}.feed .who.citizen{color:var(--ink);background:var(--soft)}
+.feed small{color:var(--mute);white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--ink);margin-top:8px}
+.stats div{padding:14px 12px 0 0}
+.stats b{display:block;font:600 clamp(26px,3vw,36px)/1 "Inter Tight",sans-serif;letter-spacing:-.03em}
+.stats span{font-size:13px;color:var(--mute)}
+
+/* office */
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}}
+.snav{display:flex;flex-direction:column;border-top:1px solid var(--line);position:sticky;top:130px}
+@media(max-width:900px){.snav{flex-direction:row;overflow-x:auto;position:static;border:0;gap:6px}}
+.snav button{background:none;border:0;border-bottom:1px solid var(--line);text-align:left;padding:12px 6px;display:flex;gap:10px;align-items:center;font-weight:500;min-height:44px;flex:none}
+.snav button.on{color:var(--bdeep);font-weight:600}
+.snav button em{margin-left:auto;font-style:normal;font-size:12px;background:var(--soft);padding:0 7px;border-radius:9px}
+.snav button.on em{background:var(--bsoft)}
+.who-box{margin-top:16px;font-size:13px;color:var(--mute)}
+@media(max-width:900px){.who-box{display:none}}
+.split{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:1100px){.split{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line)}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ph h3{font-size:17px;margin-right:auto}
+.tools{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.tools .search{margin:0;flex:1 1 220px;background:var(--bg)}
+.tools select{min-height:40px;border:1px solid var(--line);background:var(--bg);padding:0 8px;border-radius:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;font-size:13px;color:var(--mute);padding:9px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover td{background:var(--soft)}
+tbody tr.sel td{background:var(--bsoft)}
+tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+.sla{display:flex;align-items:center;gap:8px;min-width:120px}
+.sla .bar{flex:1;height:5px;background:var(--soft);overflow:hidden}
+.sla .bar i{display:block;height:100%;background:var(--ink)}
+.sla .bar i.w{background:var(--amber)}.sla .bar i.x{background:var(--red)}
+.sla span{font-size:13px;color:var(--mute);white-space:nowrap;width:52px;text-align:right;font-variant-numeric:tabular-nums}
+.detail{padding:18px}
+.detail h4{font-size:21px;margin:8px 0 4px}
+.stepper{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 4px}
+.stepper div{font-size:12px;color:var(--mute);border-top:3px solid var(--soft);padding-top:6px}
+.stepper div.on{border-color:var(--ink);color:var(--ink);font-weight:600}
+.stepper div.x{border-color:var(--red);color:var(--red);font-weight:600}
+.anon{display:flex;gap:10px;align-items:center;background:var(--soft);padding:10px 12px;font-size:14px;margin:12px 0}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;font-size:15px;margin:12px 0}
+.kv dt{color:var(--mute);font-size:14px}.kv dd{margin:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.thread{display:flex;flex-direction:column;gap:0;margin:12px 0;border-top:1px solid var(--line)}
+.thread div{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.thread small{display:flex;gap:8px;color:var(--mute);font-size:12.5px}
+.empty{padding:32px 18px;color:var(--mute);text-align:center}
+.form{padding:18px;display:grid;gap:12px}
+.form label{font-size:14px;font-weight:600;display:grid;gap:6px}
+.form .field{background:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mini{background:#fff;color:#111214;border:8px solid #111214;border-radius:26px;padding:14px;max-width:300px;margin:0 auto}
+.reach{display:flex;align-items:baseline;gap:8px;margin:12px 0}.reach b{font:600 32px/1 "Inter Tight",sans-serif}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) 140px auto;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+@media(max-width:600px){.wrow{grid-template-columns:minmax(0,1fr)}}
+.wrow b{display:block;font-weight:600}
+.wrow span{font-size:13px;color:var(--mute)}
+
+/* block */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);margin-bottom:22px}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{padding:14px 16px 16px 0;border-bottom:1px solid var(--line)}
+.kpi b{display:block;font:600 clamp(34px,4vw,52px)/1 "Inter Tight",sans-serif;letter-spacing:-.04em;margin:6px 0 6px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:14px;color:var(--mute)}
+.kpi.hot b{color:var(--red)}
+.kpi svg{display:block;width:100%;max-width:160px;height:28px;margin-top:8px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:20px}
+@media(max-width:760px){.charts{grid-template-columns:minmax(0,1fr)}}
+.hb{padding:14px 16px 16px}
+.hb div{display:grid;grid-template-columns:120px 1fr 36px;gap:10px;align-items:center;padding:5px 0;font-size:14px}
+.hb .b{height:18px;background:var(--soft)}
+.hb .b i{display:block;height:100%;background:var(--ink)}
+.hb .b i.x{background:var(--red)}.hb .b i.w{background:var(--amber)}.hb .b i.bl{background:var(--blue)}
+.hb strong{font-variant-numeric:tabular-nums;text-align:right}
+.meter{display:flex;align-items:center;gap:8px}
+.meter .bar{flex:1;height:6px;background:var(--soft);overflow:hidden;min-width:60px}
+.meter .bar i{display:block;height:100%;background:var(--blue)}
+.flag{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);align-items:flex-start}
+.flag .fi{width:32px;height:32px;background:var(--rsoft);color:var(--red);display:grid;place-items:center;flex:none}
+.flag .fi.am{background:var(--asoft);color:var(--amber)}
+.flag b{display:block;font-size:15px}.flag span{font-size:14px;color:var(--mute)}
+.ftoast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#111214;color:#fff;padding:12px 16px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:calc(100vw - 32px);display:flex;gap:10px;align-items:center}
+.ftoast.on{opacity:1;transform:translate(-50%,0)}
+.sample{margin-top:18px}
+dialog{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;max-width:min(520px,calc(100vw - 32px));width:100%}
+dialog::backdrop{background:rgba(17,18,20,.45)}
+
+/* ---- minimal pass ---- */
+main{padding-block:36px 72px}
+nav.tabs a span{display:none}
+.mode,.clock{border:0}
+.clock button,.clock .ghost{background:transparent;color:#C9CAD0;border:0;font-weight:500;padding:6px 8px}
+.clock #skip5{color:#fff;text-decoration:underline;text-decoration-color:var(--blue);text-decoration-thickness:2px;text-underline-offset:5px}
+.panel{background:transparent;border:0;border-top:1px solid var(--ink)}
+.ph{padding:14px 0;border-bottom:1px solid var(--line)}
+.ph h3{font-size:16px}
+.tools{padding:12px 0}
+th:first-child,td:first-child{padding-left:2px}
+.detail{padding:18px 0}
+.split{gap:40px}
+.charts{gap:40px}
+.pill{background:none!important;padding:0;font-weight:500;color:var(--mute)}
+.p-new{color:var(--ink)}.p-prog{color:var(--bdeep)}.p-esc{color:var(--red)}.p-res{color:var(--mute)}
+.chips{gap:2px 14px}
+.chip{border:0;border-bottom:2px solid transparent;padding:6px 0;color:var(--mute);background:none}
+.chip.on{background:none;color:var(--ink);border-color:var(--ink)}
+.lang{gap:14px}
+.lang button{border:0;border-bottom:2px solid transparent;padding:4px 0;background:none;color:var(--mute);min-height:32px}
+.lang button.on{background:none;color:#111214;border-color:#111214}
+.search,.tools .search{border:0;border-bottom:1px solid var(--line);padding:0;background:none}
+.hero{background:none;color:#111214;border-top:2px solid #111214;border-radius:0;padding:14px 0 18px;border-bottom:1px solid var(--line)}
+.hero p{color:var(--mute)}
+.hero .tag{background:none;color:var(--bdeep);padding:0;font-weight:600}
+.qa .ic,.opts .ic,.steps .n,.flag .fi,.flag .fi.am,.tile .ic{background:none;color:var(--ink)}
+.qa .ic{width:44px;height:44px;border:1px solid var(--line);border-radius:50%}
+.priv,.warn{background:none;border-left:2px solid var(--blue);border-radius:0;padding:2px 0 2px 12px;color:var(--ink)}
+.warn{border-color:var(--amber)}
+.priv svg{color:var(--bdeep)}
+.anon{background:none;border-left:2px solid var(--line);padding:2px 0 2px 12px}
+.listen{background:none;border-block:1px solid var(--line);border-radius:0;padding:10px 0}
+.due,.due.soon,.due.gone{background:none;padding:0;font-weight:500}
+.due{color:var(--mute)}.due.soon{color:var(--bdeep)}
+.tg{border:0;padding:0}
+.rail .sc{border:0;border-top:1px solid var(--ink);border-radius:0;padding:12px 0;min-height:0}
+.rail{gap:18px}
+.opts button{border-radius:0}
+.pipe{background:none;border:0;border-top:1px solid var(--ink);padding:16px 0 0}
+.steps .n{width:28px}
+.steps button{grid-template-columns:28px 1fr;padding:12px 0}
+.steps button:hover{background:none}.steps button:hover b{color:var(--bdeep)}
+.feed .who,.feed .who.block,.feed .who.citizen{background:none;padding:0;font-weight:600}
+.stats{border-top:1px solid var(--line);margin-top:22px}
+.kpis{border-top:1px solid var(--ink)}
+.kpi{border:0}
+.kpi b{font-weight:500}
+.hb .b{height:6px;background:var(--soft)}
+.hb div{padding:8px 0}
+.meter .bar{height:4px}
+.sla .bar{height:3px}
+.stepper div{border-top-width:2px}
+.thread div{border-color:var(--line)}
+.btn.line{border-color:var(--ink)}
+.snav{border-top:1px solid var(--ink)}
+.snav button em{background:none!important;color:var(--mute)}
+.who-box{border-top:1px solid var(--line);padding-top:12px}
+.appbar{border-bottom:0}
+.tabbar{border-top:1px solid var(--line)}
+.qa{margin:4px 0 20px}
+.sec{margin:14px 0 8px}
+.hb{padding:14px 0 16px}.flag{padding:14px 0}.rail{scroll-padding-inline:16px}.off{background:none;padding:0}
+.flag .acts .btn{min-height:34px;padding:4px 10px;font-size:13.5px;font-weight:500}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:calc(8em + 14px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}.two{grid-template-columns:1fr}
+ .phone{background:none;padding:0;box-shadow:none;border-radius:0;position:static}.screen{border-radius:20px;border:1px solid var(--line);height:86vh;min-height:560px}.sbar{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <div class="mark"><svg class="i" viewBox="0 0 24 24"><path d="M2 17h20M4 17v-4a8 8 0 0 1 16 0v4M8 17v-5M12 17V9M16 17v-5"/></svg></div>
+      <div><b>Panchayat Setu</b><small>Working prototype · Team Panchayat</small></div>
+    </div>
+    <div class="mode" id="mode" title="Where the data lives"><i></i><span>Connecting…</span></div>
+    <div class="clock" title="Move the demo date forward to watch the 15-day escalation rule">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <strong id="today">—</strong>
+      <button id="skip1" class="ghost">+1 day</button>
+      <button id="skip5">+5 days</button>
+      <button id="reset" class="ghost">Reset</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <nav class="tabs" aria-label="Views">
+      <a href="#citizen" data-v="citizen">Citizen app <span>mobile</span></a>
+      <a href="#office" data-v="office">Panchayat office <span>web</span> <em id="t-off" class="hide"></em></a>
+      <a href="#block" data-v="block">Block officer <span>web</span> <em id="t-blk" class="hide"></em></a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- CITIZEN -->
+  <section class="view" id="v-citizen">
+    <div class="cit">
+      <div class="phone">
+        <div class="screen" id="screen">
+          <div class="sbar"><span>9:41</span><i></i><span>4G <svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/></svg></span></div>
+          <div class="toast" id="toast"></div>
+          <div class="appbar" id="appbar"></div>
+          <div class="pbody" id="pbody"></div>
+          <div class="tabbar" id="tabbar"></div>
+          <div class="sheet hide" id="sheet"><div></div></div>
+        </div>
+      </div>
+      <div class="side">
+        <h2>Scheme news and safe complaints, end to end</h2>
+        <p>Use the phone, or jump to a step. Everything the citizen does is saved to the shared database and shows up in the Panchayat office and Block views within a second.</p>
+        <ol class="steps" id="steps"></ol>
+        <div class="pipe" id="pipe"><h3>What the system did <span class="note" id="pipe-t">Waiting for an action</span></h3><ol id="pipe-l"><li class="ok"><i></i><span>Try a step above, or file a complaint on the phone.</span><small></small></li></ol></div>
+        <div class="sec">Live activity</div>
+        <div class="feed" id="feed"></div>
+        <div class="stats">
+          <div><b id="st-s">0</b><span>schemes live, in 4 languages</span></div>
+          <div><b id="st-c">0</b><span>complaints, no names stored</span></div>
+          <div><b id="st-e">0</b><span>escalated to the Block</span></div>
+        </div>
+        <p class="note sample">Sample data for the prototype. Scheme amounts and dates are illustrative and would be checked against official notices before the pilot. Translations would be human-checked.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- OFFICE -->
+  <section class="view" id="v-office">
+    <div class="shell">
+      <aside>
+        <div class="snav" id="onav"></div>
+        <div class="who-box">Signed in as<br><b style="color:var(--ink)">Panchayat Secretary</b><br>Pilot Gram Panchayat · Ward 7</div>
+      </aside>
+      <div id="opane"></div>
+    </div>
+  </section>
+
+  <!-- BLOCK -->
+  <section class="view" id="v-block">
+    <div class="lede">
+      <div><h1 id="b-title">Block overview</h1><p>Every Panchayat and ward in the Block on one screen. Complaints that sit for 15 days, or that a citizen rejects, land here on their own. The Panchayat cannot hide them.</p></div>
+      <button class="btn line" id="csv"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Monthly report (CSV)</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="charts">
+      <div class="panel"><div class="ph"><h3>How long open complaints have waited</h3></div><div class="hb" id="ageing"></div></div>
+      <div class="panel"><div class="ph"><h3>What people complain about</h3></div><div class="hb" id="bycat"></div></div>
+    </div>
+    <div class="split">
+      <div class="panel">
+        <div class="ph"><h3>Panchayats and wards</h3><span class="note">Pilot unit is live; other rows are sample figures</span></div>
+        <div class="scroll"><table class="stack"><thead><tr><th>Unit</th><th>Open</th><th>Overdue</th><th>Resolved ≤ 30 days</th><th>Last notice</th></tr></thead><tbody id="ubody"></tbody></table></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h3>Needs your action</h3><span class="note" id="flagn"></span></div>
+        <div id="flags"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="ftoast" id="ftoast"></div>
+<dialog id="dlg"><div id="dlgc"></div></dialog>
+
+<script id="seed">
+function buildSeed(now){
+  const D=864e5,ago=n=>now-n*D,ahead=n=>now+n*D;
+  return {
+  schemes:[
+   {id:'lb',name:'Lakshmir Bhandar',tags:['Women'],postedAt:ago(1),due:ahead(26),
+    what:{en:'Monthly money support for women aged 25 to 60, paid straight into your own bank account.',ne:'२५ देखि ६० वर्षका महिलाहरूलाई मासिक आर्थिक सहायता, सिधै तपाईंको बैंक खातामा।',bn:'২৫ থেকে ৬০ বছর বয়সী মহিলাদের জন্য মাসিক আর্থিক সহায়তা, সরাসরি আপনার ব্যাঙ্ক অ্যাকাউন্টে।',hi:'25 से 60 वर्ष की महिलाओं के लिए मासिक आर्थिक सहायता, सीधे आपके बैंक खाते में।'},
+    who:'Women aged 25 to 60 living in West Bengal, not in a permanent government job.',ben:'₹1,000 a month (₹1,200 for SC/ST families)',docs:['Aadhaar card','Swasthya Sathi card','Bank passbook','Caste certificate (SC/ST only)'],where:'Duare Sarkar camp at the Panchayat office',aud:'Women'},
+   {id:'pm',name:'PM Awas Yojana – Gramin',tags:['Housing'],postedAt:ago(9),due:ahead(47),
+    what:{en:'Help to build a pucca house for families who live in a kutcha or broken house.',ne:'कच्ची वा भत्केको घरमा बस्ने परिवारलाई पक्की घर बनाउन सहायता।',bn:'কাঁচা বা ভাঙা ঘরে থাকা পরিবারকে পাকা বাড়ি তৈরিতে সহায়তা।',hi:'कच्चे या टूटे घर में रहने वाले परिवारों को पक्का घर बनाने में मदद।'},
+    who:'Rural families with no pucca house, picked through the housing survey list.',ben:'₹1.2 lakh in instalments (₹1.3 lakh in hilly areas)',docs:['Aadhaar card','Job card','Bank passbook','Land or house papers'],where:'Panchayat office, housing desk',aud:'Everyone in the Panchayat'},
+   {id:'kb',name:'Krishak Bandhu',tags:['Farmers'],postedAt:ago(14),due:ahead(12),
+    what:{en:'Yearly cash help for farmers to buy seeds and fertiliser, in two instalments.',ne:'किसानलाई बीउ र मल किन्न वार्षिक नगद सहायता, दुई किस्तामा।',bn:'বীজ ও সার কেনার জন্য কৃষকদের বার্ষিক নগদ সহায়তা, দুই কিস্তিতে।',hi:'किसानों को बीज और खाद खरीदने के लिए सालाना नकद मदद, दो किस्तों में।'},
+    who:'Farmers who own or share-crop land recorded in their name.',ben:'Up to ₹10,000 per acre a year (minimum ₹4,000)',docs:['Land record (khatian)','Aadhaar card','Bank passbook'],where:'Agriculture desk, Block office or Duare Sarkar camp',aud:'Farmers'},
+   {id:'op',name:'Old age pension',tags:['Elderly'],postedAt:ago(20),due:ahead(60),
+    what:{en:'A monthly pension for older people who do not get any other government pension.',ne:'अन्य सरकारी पेन्सन नपाउने वृद्धवृद्धाका लागि मासिक पेन्सन।',bn:'যাঁরা অন্য কোনও সরকারি পেনশন পান না, সেই বয়স্কদের জন্য মাসিক পেনশন।',hi:'जिन बुज़ुर्गों को कोई और सरकारी पेंशन नहीं मिलती, उनके लिए मासिक पेंशन।'},
+    who:'Anyone aged 60 or more without another government pension.',ben:'₹1,000 a month',docs:['Age proof','Aadhaar card','Bank passbook'],where:'Panchayat office',aud:'Senior citizens'},
+   {id:'ks',name:'Kanyashree',tags:['Students','Women'],postedAt:ago(25),due:ahead(33),
+    what:{en:'Yearly money for unmarried girls who stay in school, and a one-time grant at 18.',ne:'विद्यालयमा पढिरहेका अविवाहित छात्राहरूलाई वार्षिक रकम, र १८ वर्षमा एकपटकको अनुदान।',bn:'স্কুলে পড়া অবিবাহিত মেয়েদের বার্ষিক টাকা, এবং ১৮ বছরে এককালীন অনুদান।',hi:'स्कूल में पढ़ रही अविवाहित लड़कियों को सालाना राशि, और 18 साल पर एकमुश्त अनुदान।'},
+    who:'Unmarried girls aged 13 to 18 studying in school, or 18 to 19 in study or training.',ben:'₹1,000 a year, and ₹25,000 once at 18',docs:['School certificate','Aadhaar card','Bank account in the girl\'s name'],where:'Her school',aud:'Everyone in the Panchayat'}
+  ],
+  works:[
+   {id:'w1',name:'Drain, market lane',budget:'₹4.8 lakh',contractor:'Sample Builders',progress:100,status:'done',lastPhotoAt:ago(6),start:ago(70),end:ago(8),rSum:9,rN:4},
+   {id:'w2',name:'Link road to primary school',budget:'₹21.5 lakh',contractor:'Hill Roadways (sample)',progress:35,status:'ongoing',lastPhotoAt:ago(34),start:ago(75),end:ahead(60),rSum:0,rN:0},
+   {id:'w3',name:'Water tank near community hall',budget:'₹6.2 lakh',contractor:'Sample Water Works',progress:80,status:'ongoing',lastPhotoAt:ago(5),start:ago(50),end:ahead(15),rSum:0,rN:0},
+   {id:'w4',name:'School toilet block',budget:'₹3.1 lakh',contractor:'Sample Builders',progress:55,status:'ongoing',lastPhotoAt:ago(12),start:ago(40),end:ahead(25),rSum:0,rN:0},
+   {id:'w5',name:'Street lights, upper ward 7',budget:'₹1.4 lakh',contractor:'Ward electrical (sample)',progress:100,status:'done',lastPhotoAt:ago(18),start:ago(30),end:ago(18),rSum:17,rN:4}
+  ],
+  complaints:[
+   {code:'PS-4H7K-21',cat:'Work quality',site:'w1',siteName:'Drain, market lane',text:'The new drain wall is cracking in three places after one week of rain. Cement looks mixed with too much sand.',at:ago(17),status:'new',log:[{at:ago(17),by:'system',t:'Filed anonymously. Routed to Ward 7 office.'}]},
+   {code:'PS-9QX2-08',cat:'Scheme money not received',site:'',siteName:'Old age pension',text:'Applied for old age pension at the camp in August. Approval SMS came but no money in the account for 3 months.',at:ago(12),status:'prog',assignee:'Panchayat Secretary',log:[{at:ago(12),by:'system',t:'Filed anonymously. Routed to Ward 7 office.'},{at:ago(9),by:'office',t:'Checked with Block pension desk. Bank account mismatch found, correction sent.'}]},
+   {code:'PS-2MV8-63',cat:'Work not started',site:'w2',siteName:'Link road to primary school',text:'Board at the site says work started in October. Nothing has been done, only stones dumped.',at:ago(6),status:'new',log:[{at:ago(6),by:'system',t:'Filed anonymously. Routed to Ward 7 office.'}]},
+   {code:'PS-7TB3-45',cat:'Water supply',site:'w3',siteName:'Water tank near community hall',text:'Tank overflows every morning and the water runs into houses below. Float valve seems broken.',at:ago(3),status:'prog',assignee:'Junior Engineer',log:[{at:ago(3),by:'system',t:'Filed anonymously. Routed to Ward 7 office.'},{at:ago(2),by:'office',t:'Plumber assigned. Visit on Thursday.'}]},
+   {code:'PS-5RN6-17',cat:'Roads, drains, lights',site:'w5',siteName:'Street lights, upper ward 7',text:'Four street lights near the steps have been off for two weeks. It is dangerous at night.',at:ago(24),status:'res',resolvedAt:ago(19),rating:5,log:[{at:ago(24),by:'system',t:'Filed anonymously. Routed to Ward 7 office.'},{at:ago(19),by:'office',t:'Lights replaced. Proof photo attached.'},{at:ago(18),by:'citizen',t:'Citizen confirmed the fix (5 stars).'}]}
+  ]};
+}
+</script>
+<script>
+
+const D=864e5, $=id=>document.getElementById(id);
+const ic={
+ home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',check:'<path d="M5 12l5 5 9-10"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',pin:'<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+ rupee:'<path d="M7 4h10M7 9h10M7 4c6 0 6 9 0 9l8 7"/>',megaphone:'<path d="M3 10v4l13 5V5z"/><path d="M16 9a3 3 0 0 1 0 6M6 15l1 5h3l-1-4"/>',arrow:'<path d="M15 6l-6 6 6 6"/>',
+ play:'<path d="M8 5l11 7-11 7z" fill="currentColor"/>',stop:'<rect x="7" y="7" width="10" height="10" fill="currentColor"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+ flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ build:'<path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/>',road:'<path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3"/>',drop:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+ coin:'<circle cx="12" cy="12" r="8"/><path d="M9 9h6M9 12h6M11 9c3 0 3 6 0 6l3 3"/>',hammer:'<path d="M14 6l4 4M4 20l9-9M12 4l8 8-2 2-8-8z"/>',dots:'<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+ inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>',dl:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',wifi:'<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>'
+};
+const I=n=>`<svg class="i" viewBox="0 0 24 24">${ic[n]||''}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fd=ms=>{const d=new Date(ms);return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
+const fs=ms=>{const d=new Date(ms);return d.getDate()+' '+MON[d.getMonth()]};
+var ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ================= data store: Firebase Firestore ================= */
+const S={mode:'live',schemes:new Map(),works:new Map(),complaints:new Map(),offset:0,ready:false};
+var SBK='ps-sandbox-v2';
+function loadSandbox(){
+  let sb=ls.get(SBK,null);
+  if(!sb){const s=buildSeed(Date.now());sb={offset:0,schemes:s.schemes,works:s.works,complaints:s.complaints};ls.set(SBK,sb)}
+  S.offset=sb.offset||0;
+  S.schemes=new Map(sb.schemes.map(x=>[x.id,x]));S.works=new Map(sb.works.map(x=>[x.id,x]));S.complaints=new Map(sb.complaints.map(x=>[x.code,x]));
+}
+function saveSandbox(){ls.set(SBK,{offset:S.offset,schemes:[...S.schemes.values()],works:[...S.works.values()],complaints:[...S.complaints.values()]})}
+const COLL={schemes:['schemes','id'],works:['works','id'],complaints:['complaints','code']};
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAaBHt9vfjuPm-KKNswvrNfjHCTEaDxn0c",
+  authDomain: "panchayat-setu-82e95.firebaseapp.com",
+  projectId: "panchayat-setu-82e95",
+  storageBucket: "panchayat-setu-82e95.firebasestorage.app",
+  messagingSenderId: "93798732874",
+  appId: "1:93798732874:web:fdca432a17b13f38a6c2b3"
+};
+
+let fdb = null;
+try {
+  firebase.initializeApp(firebaseConfig);
+  fdb = firebase.firestore();
+  fdb.settings({ experimentalForceLongPolling: true });
+} catch(e) {
+  console.error('Firebase init error:', e);
+}
+
+async function put(kind,obj){
+  const [coll,key]=COLL[kind];
+  S[kind].set(obj[key],obj);
+  schedule();
+  if(S.mode==='live' && fdb){
+    try{ await fdb.collection(coll).doc(obj[key]).set(clone(obj)); }
+    catch(e){ ftoast('Could not save. Check internet.'); }
+  } else saveSandbox();
+}
+
+async function setOffset(o){
+  S.offset=o;
+  schedule();
+  if(S.mode==='live' && fdb){
+    try{ await fdb.collection('meta').doc('clock').set({offset:o}); }catch(e){}
+  } else saveSandbox();
+}
+
+let unsubs=[];
+function connect(){
+  if(!fdb){
+    S.mode='sandbox';
+    setMode('Firebase unavailable. Running offline.');
+    return;
+  }
+  try{
+    S.mode='live';
+    setMode();
+    for(const kind of Object.keys(COLL)){
+      const [coll,key]=COLL[kind];
+      unsubs.push(fdb.collection(coll).onSnapshot(snap=>{
+        const m=new Map();
+        snap.docs.forEach(d=>{const v=d.data();if(v&&v[key])m.set(v[key],v)});
+        if(m.size>0){ S[kind]=m; schedule(); }
+      }, err=>{ console.error(coll+' snapshot err:', err); }));
+    }
+    unsubs.push(fdb.collection('meta').doc('clock').onSnapshot(d=>{
+      if(d.exists){ S.offset=d.data().offset||0; schedule(); }
+    }, err=>{ console.error('clock snapshot err:', err); }));
+  }catch(e){
+    console.error(e);
+  }
+}
+
+function setMode(why){
+  const el=$('mode');
+  if(!el)return;
+  el.classList.toggle('live',S.mode==='live');
+  el.querySelector('span').textContent=S.mode==='live'?'Live database · synced':'Sandbox · this browser';
+  el.title=S.mode==='live'?'Changes sync live across all phones and laptops.':(why||'Data is kept in this browser only.');
+  const rst=$('reset');
+  if(rst)rst.textContent=S.mode==='live'?'Reset clock':'Reset';
+}
+let raf=0;function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;renderAll()})}
+
+/* ================= domain rules ================= */
+const now=()=>Date.now()+S.offset*D;
+const deadline=c=>c.extendedTo||c.at+15*D;
+const ageD=c=>Math.max(0,Math.floor((now()-c.at)/D));
+const st=c=>c.status==='res'?'res':(c.escalated||now()>deadline(c))?'esc':c.status;
+const LBL={new:'New',prog:'In progress',esc:'Escalated to Block',res:'Resolved'};
+const PCL={new:'p-new',prog:'p-prog',esc:'p-esc',res:'p-res'};
+const pill=c=>`<span class="pill ${PCL[st(c)]}">${LBL[st(c)]}</span>`;
+const sla=c=>{if(st(c)==='res')return`<div class="sla"><div class="bar"><i style="width:100%"></i></div><span>done</span></div>`;const a=ageD(c),lim=Math.round((deadline(c)-c.at)/D),p=Math.min(100,a/lim*100),over=now()>deadline(c),cl=over?'x':a>=lim-4?'w':'';return`<div class="sla"><div class="bar"><i class="${cl}" style="width:${p}%"></i></div><span>${over?'+'+(a-lim)+'d late':a+' / '+lim+'d'}</span></div>`};
+const complaints=()=>[...S.complaints.values()].sort((a,b)=>b.at-a.at);
+const schemes=()=>[...S.schemes.values()].sort((a,b)=>b.postedAt-a.postedAt);
+const works=()=>[...S.works.values()];
+const CATS=[['Work quality','hammer'],['Work not started','build'],['Scheme money not received','coin'],['Water supply','drop'],['Roads, drains, lights','road'],['Something else','dots']];
+function newCode(){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<4;i++)c+=a[Math.floor(Math.random()*a.length)];return'PS-'+c+'-'+(Math.floor(Math.random()*90)+10)}
+function logAdd(c,by,t){c.log=(c.log||[]).concat({at:now(),by,t}).slice(-30)}
+const ago=ms=>{const d=Math.floor((now()-ms)/D);return d<=0?'today':d===1?'yesterday':d+' days ago'};
+
+/* ================= citizen phone ================= */
+const LANGS=[['en','English'],['ne','नेपाली'],['bn','বাংলা'],['hi','हिन्दी']];
+const UI={
+ en:{hi:'Namaste',where:'Ward 7 · Pilot Gram Panchayat',newS:'New scheme for you',view:'Read in simple words',listen:'Listen',soon:'Closing soon',all:'See all',elig:'Am I eligible?',rep:'Report',trk:'Track',works:'Works near me',tax:'House tax',later:'Phase 2',last:'Last date',search:'Search schemes',mine:'Your complaints',home:'Home',schemes:'Schemes'},
+ ne:{hi:'नमस्ते',where:'वडा ७ · पाइलट ग्राम पञ्चायत',newS:'तपाईंका लागि नयाँ योजना',view:'सजिलो भाषामा पढ्नुहोस्',listen:'सुन्नुहोस्',soon:'चाँडै बन्द हुँदै',all:'सबै',elig:'के म योग्य छु?',rep:'उजुरी',trk:'ट्र्याक',works:'नजिकका कामहरू',tax:'घर कर',later:'चरण २',last:'अन्तिम मिति',search:'योजना खोज्नुहोस्',mine:'तपाईंका उजुरीहरू',home:'गृह',schemes:'योजना'},
+ bn:{hi:'নমস্কার',where:'ওয়ার্ড ৭ · পাইলট গ্রাম পঞ্চায়েত',newS:'আপনার জন্য নতুন প্রকল্প',view:'সহজ ভাষায় পড়ুন',listen:'শুনুন',soon:'শীঘ্রই বন্ধ',all:'সব',elig:'আমি কি যোগ্য?',rep:'অভিযোগ',trk:'ট্র্যাক',works:'কাছের কাজ',tax:'বাড়ির কর',later:'ধাপ ২',last:'শেষ তারিখ',search:'প্রকল্প খুঁজুন',mine:'আপনার অভিযোগ',home:'হোম',schemes:'প্রকল্প'},
+ hi:{hi:'नमस्ते',where:'वार्ड 7 · पाइलट ग्राम पंचायत',newS:'आपके लिए नई योजना',view:'आसान भाषा में पढ़ें',listen:'सुनें',soon:'जल्द बंद',all:'सभी',elig:'क्या मैं पात्र हूँ?',rep:'शिकायत',trk:'ट्रैक',works:'पास के काम',tax:'घर कर',later:'चरण 2',last:'अंतिम तिथि',search:'योजना खोजें',mine:'आपकी शिकायतें',home:'होम',schemes:'योजनाएँ'}
+};
+const PK='ps-phone-v2';
+const saved=ls.get(PK,{});
+const P={scr:saved.signed?'home':'splash',lang:saved.lang||'en',signed:!!saved.signed,mine:saved.mine||[],seen:saved.seen||0,docs:saved.docs||{},
+ scheme:null,work:null,q:'',tag:'All',el:{i:0,a:{age:34}},rp:{i:0,cat:'',site:'',siteName:'',text:'',photo:''},track:'',last:'',phone:''};
+const persist=()=>ls.set(PK,{signed:P.signed,lang:P.lang,mine:P.mine,seen:P.seen,docs:P.docs});
+const t=k=>(UI[P.lang]||UI.en)[k]||UI.en[k];
+const W=s=>s.what[P.lang]||s.what.en;
+function go(s,x){Object.assign(P,x||{});P.scr=s;closeSheet();renderPhone();$('pbody').scrollTop=0}
+const dueTag=s=>{const n=Math.ceil((s.due-now())/D);return n<0?`<span class="due gone">Closed</span>`:`<span class="due ${n<=14?'soon':''}">${n<=14?n+(n===1?' day left':' days left'):fs(s.due)}</span>`};
+const langRow=()=>`<div class="lang">${LANGS.map(([k,l])=>`<button data-lang="${k}" class="${P.lang===k?'on':''}">${l}</button>`).join('')}</div>`;
+const card=s=>`<button class="sc" data-open="${esc(s.id)}"><b>${esc(s.name)}</b>${dueTag(s)}<p>${esc(W(s))}</p><span class="tags">${(s.tags||[]).map(x=>`<span class="tg">${esc(x)}</span>`).join('')}${now()-s.postedAt<3*D?'<span class="new">New</span>':''}</span></button>`;
+function notifs(){
+  const n=[];schemes().forEach(s=>n.push({at:s.postedAt,t:'New scheme: '+s.name,s:'For '+(s.aud||'everyone').toLowerCase(),open:s.id}));
+  P.mine.forEach(code=>{const c=S.complaints.get(code);if(!c)return;(c.log||[]).filter(l=>l.by!=='citizen'&&l.by!=='system').forEach(l=>n.push({at:l.at,t:'Update on '+code,s:l.t,code}));if(st(c)==='esc'&&!c.escalated)n.push({at:deadline(c),t:code+' went to the Block officer',s:'No action within 15 days',code})});
+  return n.filter(x=>x.at<=now()).sort((a,b)=>b.at-a.at).slice(0,12);
+}
+const unread=()=>notifs().filter(n=>n.at>P.seen).length;
+
+const screens={
+ splash(){return{bare:true,html:`<div class="splash"><div><div class="mark">${I('home').replace('class="i"','class="i" style="width:30px;height:30px"')}</div><h1>Panchayat Setu</h1><p class="plain" style="color:var(--mute)">Scheme news from your Panchayat, in your language. Report problems without giving your name.</p></div>
+  <div><p class="stepl">Choose your language</p><div class="opts g2">${LANGS.map(([k,l])=>`<button data-lang="${k}" class="${P.lang===k?'on':''}">${l}</button>`).join('')}</div><div style="height:12px"></div><button class="btn blue wide" data-go="login">Continue</button></div></div>`}},
+ login(){return{bare:true,html:`<button class="back" data-go="splash">${I('arrow')}Back</button><div class="qbig">Sign in with your mobile number</div>
+  <label class="stepl" for="ph">Mobile number</label><div style="display:flex;gap:8px"><span class="field" style="width:auto;display:flex;align-items:center">+91</span><input class="field" id="ph" inputmode="numeric" maxlength="10" placeholder="98XXXXXXXX" value="${esc(P.phone)}"></div>
+  <div id="otpbox" class="${P.phone.length===10?'':'hide'}"><p class="stepl" style="margin-top:16px">Enter the 6-digit code we sent by SMS</p><div class="otp">${[0,1,2,3,4,5].map(i=>`<input inputmode="numeric" maxlength="1" data-otp="${i}" aria-label="Digit ${i+1}">`).join('')}</div><p class="note">Demo: any 6 digits work. No SMS is sent.</p></div>
+  <div class="priv">${I('shield')}<span>Your number only stops fake accounts. It is never attached to a complaint, and officers never see it.</span></div>
+  <button class="btn blue wide" id="otpgo" disabled>Verify and continue</button>`}},
+ home(){
+  const all=schemes(),n=all[0],soon=all.filter(s=>s.due>now()).sort((a,b)=>a.due-b.due).slice(0,4);
+  const mine=P.mine.map(c=>S.complaints.get(c)).filter(Boolean).slice(0,2);
+  return{html:`${langRow()}<div class="hello">${t('hi')}</div><p class="where">${I('pin').replace('class="i"','class="i" style="width:15px;height:15px"')}${t('where')}<span class="off">${I('wifi').replace('class="i"','class="i" style="width:12px;height:12px;vertical-align:-1px"')} Saved for offline</span></p>
+  <div class="search">${I('search')}<input id="hq" placeholder="${t('search')}" autocomplete="off"></div>
+  ${n?`<div class="hero"><span class="tag">${I('bell')}${t('newS')}</span><h3>${esc(n.name)}</h3><p>${esc(W(n))}</p><div class="row"><button class="btn blue" data-open="${esc(n.id)}">${t('view')}</button><span class="note">${t('last')}: ${fs(n.due)}</span></div></div>`:''}
+  <div class="qa"><button data-go="elig">${'<span class="ic">'+I('check')+'</span>'}${t('elig')}</button><button data-go="report"><span class="ic">${I('shield')}</span>${t('rep')}</button><button data-go="works"><span class="ic">${I('build')}</span>${t('works')}</button><button disabled><span class="ic">${I('rupee')}</span>${t('tax')}<small class="note">${t('later')}</small></button></div>
+  ${mine.length?`<div class="sec">${t('mine')}<a data-go="track">${t('all')}</a></div><div class="list" style="margin-bottom:14px">${mine.map(c=>`<button class="sc" data-code="${esc(c.code)}"><b class="mono">${esc(c.code)}</b>${pill(c)}<p>${esc(c.cat)} · ${esc(c.siteName||'')}</p></button>`).join('')}</div>`:''}
+  <div class="sec">${t('soon')}<a data-go="schemes">${t('all')}</a></div>
+  <div class="rail">${soon.map(card).join('')}</div>`}},
+ schemes(){
+  const tags=['All','Women','Farmers','Elderly','Housing','Students'],q=P.q.toLowerCase();
+  const list=schemes().filter(s=>(P.tag==='All'||(s.tags||[]).includes(P.tag))&&(!q||(s.name+' '+W(s)+' '+s.who).toLowerCase().includes(q)));
+  return{title:t('schemes'),html:`${langRow()}<div class="search">${I('search')}<input id="sq" placeholder="${t('search')}" value="${esc(P.q)}" autocomplete="off"></div>
+  <div class="chips" style="margin-bottom:12px">${tags.map(x=>`<button class="chip ${P.tag===x?'on':''}" data-tag="${x}">${x}</button>`).join('')}</div>
+  <div class="list" id="slist">${list.map(card).join('')||'<p class="note" style="padding:12px 0">No scheme matches. Try another word.</p>'}</div>`}},
+ scheme(){
+  const s=S.schemes.get(P.scheme)||schemes()[0];if(!s)return screens.home();
+  const dk=P.docs[s.id]||[],docs=s.docs||[],have=docs.filter((_,i)=>dk.includes(i)).length;
+  return{title:'',html:`<button class="back" data-go="schemes">${I('arrow')}${t('schemes')}</button>${langRow()}
+  ${dueTag(s)}<div class="big">${esc(s.name)}</div><p class="plain">${esc(W(s))}</p>
+  <div class="listen"><button id="speak" aria-label="${t('listen')}">${I('play')}</button><div class="wave" id="wave">${Array.from({length:28},(_,i)=>`<i style="height:${30+Math.round(Math.abs(Math.sin(i*1.7))*70)}%"></i>`).join('')}</div><span class="note">${t('listen')}</span></div>
+  <dl class="facts"><div><dt>Who can apply</dt><dd>${esc(s.who)}</dd></div><div><dt>You get</dt><dd><b>${esc(s.ben)}</b></dd></div><div><dt>Where</dt><dd>${esc(s.where)}</dd></div><div><dt>${t('last')}</dt><dd><b>${fd(s.due)}</b></dd></div></dl>
+  <div class="sec">Papers to bring <span class="note">${have} of ${docs.length} ready</span></div>
+  <div class="docs">${docs.map((d,i)=>`<label><input type="checkbox" data-doc="${i}" ${dk.includes(i)?'checked':''}>${esc(d)}</label>`).join('')}</div>
+  <div style="height:14px"></div><button class="btn ink wide" data-go="elig">${I('check')}Check if I can apply</button>`}},
+ elig(){
+  const Q=[['g','You are',['Woman','Man','Other']],['house','Does your family live in a pucca house?',['Yes','No']],['farm','Do you farm land in your name?',['Yes','No']],['girl','Is there a girl aged 13 to 18 in school at home?',['Yes','No']],['pen','Do you get any government pension now?',['Yes','No']]];
+  const e=P.el,n=Q.length+1;
+  if(e.i>n-1)return{title:t('elig'),html:`<div class="prog"><i style="width:100%"></i></div>${eligRes()}<div class="navrow"><button class="btn line" data-el="restart">Start again</button></div><p class="note">This is a guide, not a decision. The office checks your papers.</p>`};
+  const body=e.i===0?`<div class="qbig">How old are you?</div><div class="agev" id="agev">${e.a.age}</div><input type="range" id="age" min="10" max="90" value="${e.a.age}" aria-label="Age">`
+   :(()=>{const [k,lab,opts]=Q[e.i-1];return`<div class="qbig">${lab}</div><div class="opts">${opts.map(o=>`<button data-ea="${k}" data-v="${o}" class="${e.a[k]===o?'on':''}">${o}</button>`).join('')}</div>`})();
+  return{title:t('elig'),html:`<div class="stepl">Question ${e.i+1} of ${n}</div><div class="prog"><i style="width:${(e.i)/n*100}%"></i></div>${body}
+  <div class="navrow">${e.i?'<button class="btn line" data-el="back">Back</button>':''}<button class="btn blue" data-el="next" ${e.i===0||e.a[Q[e.i-1][0]]?'':'disabled'}>${e.i===n-1?'See my schemes':'Next'}</button></div>
+  <div class="priv">${I('shield')}<span>Your answers stay on this phone. Nothing is sent.</span></div>`}},
+ report(){
+  const r=P.rp,steps=['What','Where','Details','Send'];
+  const head=`<div class="stepl">Step ${r.i+1} of 4 · ${steps[r.i]}</div><div class="prog"><i style="width:${(r.i+1)/4*100}%"></i></div>`;
+  if(r.i===0)return{title:'Report a problem',html:head+`<div class="priv">${I('eye')}<span><b>Your name and number are never shared.</b> Officers see the problem and a secret code only.</span></div><div class="qbig">What is it about?</div><div class="opts g2">${CATS.map(([c,i])=>`<button data-cat="${esc(c)}" class="${r.cat===c?'on':''}"><span class="ic">${I(i)}</span>${esc(c)}</button>`).join('')}</div>`};
+  if(r.i===1)return{title:'Report a problem',html:head+`<div class="qbig">Which work or place?</div><div class="opts">${works().map(w=>`<button data-site="${esc(w.id)}" class="${r.site===w.id?'on':''}"><span class="ic">${I('pin')}</span><span>${esc(w.name)}<br><small class="note">${w.status==='done'?'Finished':w.progress+'% done'}</small></span></button>`).join('')}<button data-site="" class="${r.site===''&&r.siteName?'on':''}"><span class="ic">${I('dots')}</span>Somewhere else / a scheme</button></div>${navR(r.siteName)}`};
+  if(r.i===2){const pii=piiCheck(r.text);return{title:'Report a problem',html:head+`<label class="qbig" for="rtext" style="display:block">Tell us what you saw</label>
+   <textarea class="field" id="rtext" placeholder="For example: the road was repaired last month but the top layer is already coming off near the school gate.">${esc(r.text)}</textarea>
+   <div id="pii">${pii}</div><p class="note">Describe the problem, not yourself. No names or house numbers.</p>
+   <label class="photo">${r.photo?`<img src="${r.photo}" alt="">`:I('camera')}<span>${r.photo?'Photo added. Location and camera details removed.':'Add a photo of the site (optional)'}</span><input type="file" accept="image/*" id="rphoto"></label>${navR(r.text.trim().length>=15&&!pii)}`}}
+  const dup=complaints().filter(c=>r.site&&c.site===r.site&&st(c)!=='res').length;
+  return{title:'Report a problem',html:head+`<div class="qbig">Check and send</div>
+   <dl class="facts"><div><dt>About</dt><dd>${esc(r.cat)}</dd></div><div><dt>Place</dt><dd>${esc(r.siteName)}</dd></div><div><dt>Details</dt><dd>${esc(r.text)}</dd></div>${r.photo?`<div><dt>Photo</dt><dd><img src="${r.photo}" alt="" style="max-height:90px"></dd></div>`:''}</dl>
+   ${dup?`<div class="warn">${I('list')}<span>${dup} other open report${dup>1?'s':''} about this place. Yours is added to the count, so the office sees it matters to more people.</span></div>`:''}
+   <div class="priv">${I('shield')}<span>Stored with a random code only. No name, phone number or account is saved with it.</span></div>
+   <div class="navrow"><button class="btn line" data-rp="back">Back</button><button class="btn blue" id="send">${I('shield')}Send without my name</button></div>`};
+ },
+ sent(){return{title:'',html:`<div class="big">Complaint sent</div><p class="plain">Keep this secret code. It is the only way to follow your complaint, and nobody else can link it to you.</p>
+  <div class="code"><p>Your tracking code</p><div class="c">${esc(P.last)}</div><p>Filed ${fd(now())}</p></div>
+  <button class="btn ink wide" id="copy">${I('copy')}Copy code</button><div style="height:8px"></div><button class="btn line wide" data-code="${esc(P.last)}">${I('search')}Track it</button>
+  <ol class="tl" style="margin-top:20px"><li class="done"><i></i><b>The office has it now</b><span>They see the problem and the code, never you</span></li><li><i></i><b>They must act within 15 days</b><span>By ${fd(now()+15*D)}. Updates come to this code.</span></li><li><i></i><b>If not, it goes to the Block officer</b><span>The Panchayat cannot hide or close it</span></li></ol>`}},
+ track(){
+  const c=S.complaints.get(P.track.trim().toUpperCase());
+  const mine=P.mine.length?`<div class="chips">${P.mine.map(m=>`<button class="chip ${P.track===m?'on':''}" data-code="${esc(m)}">${esc(m)}</button>`).join('')}</div>`:`<p class="note">Try a sample code: <a href="#" data-code="PS-4H7K-21">PS-4H7K-21</a> or <a href="#" data-code="PS-5RN6-17">PS-5RN6-17</a></p>`;
+  return{title:'Track a complaint',html:`<label class="stepl" for="tcode">Your secret code</label><div style="display:flex;gap:8px;margin-bottom:10px"><input class="field mono" id="tcode" value="${esc(P.track)}" placeholder="PS-XXXX-00" autocomplete="off"><button class="btn ink" id="tgo">Find</button></div>${mine}
+  <div id="tres">${c?timeline(c):P.track?'<p class="note" style="margin-top:16px">No complaint with that code. Check the letters and try again.</p>':''}</div>`}},
+ works(){return{title:t('works'),html:`<p class="note" style="margin-top:0">Public works in Ward 7. Tap one to see details, rate it, or report a problem there.</p><div class="list">${works().map(w=>`<button class="wk" data-work="${esc(w.id)}"><b>${esc(w.name)}</b><div class="bar4"><i style="width:${w.progress}%"></i></div><div class="meta"><span>${w.status==='done'?'Finished':w.progress+'% done'} · ${esc(w.budget)}</span><span>${w.rN?'★ '+(w.rSum/w.rN).toFixed(1):'No ratings'}</span></div></button>`).join('')}</div>`}},
+ work(){
+  const w=S.works.get(P.work);if(!w)return screens.works();
+  const open=complaints().filter(c=>c.site===w.id&&st(c)!=='res').length;
+  return{title:'',html:`<button class="back" data-go="works">${I('arrow')}${t('works')}</button><div class="big">${esc(w.name)}</div>
+  <div class="bar4" style="margin:8px 0 4px"><i style="width:${w.progress}%"></i></div><p class="note">${w.status==='done'?'Finished':w.progress+'% done'} · last photo ${ago(w.lastPhotoAt)}</p>
+  <dl class="facts"><div><dt>Sanctioned</dt><dd>${esc(w.budget)}</dd></div><div><dt>Contractor</dt><dd>${esc(w.contractor)}</dd></div><div><dt>Dates</dt><dd>${fs(w.start)} to ${fd(w.end)}</dd></div><div><dt>Open reports</dt><dd>${open}</dd></div></dl>
+  ${w.status==='done'?`<div class="sec">Rate this finished work <span class="note">${w.rN?'★ '+(w.rSum/w.rN).toFixed(1)+' from '+w.rN:''}</span></div><div class="stars" id="wstars">${[1,2,3,4,5].map(n=>`<button data-wr="${n}" aria-label="${n} stars">${I('star')}</button>`).join('')}</div>`:''}
+  <div style="height:14px"></div><button class="btn ink wide" data-reportat="${esc(w.id)}">${I('shield')}Report a problem here</button>`}}
+};
+const navR=ok=>`<div class="navrow"><button class="btn line" data-rp="back">Back</button><button class="btn blue" data-rp="next" ${ok?'':'disabled'}>Next</button></div>`;
+function piiCheck(tx){
+  if(/\b\d{10}\b/.test(tx))return`<div class="warn">${I('eye')}<span>That looks like a phone number. Please remove it to stay anonymous.</span></div>`;
+  if(/(my name is|mera naam|house no|house number|ghar number|mero naam)/i.test(tx))return`<div class="warn">${I('eye')}<span>Please do not write your name or house number. Describe the problem only.</span></div>`;
+  return'';
+}
+function eligRes(){
+  const a=P.el.a,age=+a.age;
+  const R=[['lb',a.g==='Woman'&&age>=25&&age<=60,'Women aged 25 to 60'],['pm',a.house==='No','Families without a pucca house'],['kb',a.farm==='Yes','Farmers with land records'],['op',age>=60&&a.pen==='No','Age 60+, no other pension'],['ks',a.girl==='Yes','For the girl in your home']];
+  const rows=R.filter(r=>S.schemes.has(r[0])).map(([id,ok,why])=>({s:S.schemes.get(id),ok,why}));
+  schemes().filter(s=>!R.some(r=>r[0]===s.id)).forEach(s=>rows.push({s,ok:null,why:s.who}));
+  rows.sort((x,y)=>(y.ok===true)-(x.ok===true));
+  const n=rows.filter(r=>r.ok).length;
+  return`<div class="score"><b>${n}</b><span>schemes may suit you</span></div><div class="list">${rows.map(({s,ok,why})=>`<button class="res ${ok===false?'no':''}" data-open="${esc(s.id)}"><span class="ok">${ok===false?'—':ok===null?'?':I('check')}</span><span><b>${esc(s.name)}</b><span>${ok===false?'Probably not for you now':ok===null?'Check: '+esc(why):esc(why)+' · '+esc(s.ben)}</span></span></button>`).join('')}</div>`;
+}
+function timeline(c){
+  const s=st(c);
+  const steps=(c.log||[]).map(l=>`<li class="${l.by==='block'?'esc':'done'}"><i></i><b>${{system:'Received by Panchayat office',office:'Update from the office',block:'Block officer',citizen:'You'}[l.by]||'Update'}</b><span>${fd(l.at)}</span>${l.by==='system'?'':`<q>${esc(l.t)}</q>`}</li>`);
+  if(s==='esc'&&!c.escalated&&!(c.log||[]).some(l=>l.by==='block'))steps.push(`<li class="esc"><i></i><b>Sent to the Block officer</b><span>No action within 15 days · ${fd(deadline(c))}</span></li>`);
+  if(s!=='res')steps.push(`<li class="cur"><i></i><b>${s==='esc'?'With the Block officer':s==='prog'?'Work in progress':'Waiting for the office'}</b><span>${s==='esc'?'They can order an inspection':'Day '+ageD(c)+' of 15. Then it goes to the Block on its own.'}</span></li>`);
+  return`<div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono">${esc(c.code)}</span>${pill(c)}</div><p class="plain" style="margin-top:8px">${esc(c.text)}</p><ol class="tl">${steps.join('')}</ol>
+  ${s==='res'&&!c.rating?`<div class="priv" style="display:block"><b>How well was it fixed?</b><div class="stars" style="margin:6px 0">${[1,2,3,4,5].map(n=>`<button data-rate="${n}" aria-label="${n} stars">${I('star')}</button>`).join('')}</div><button class="btn line sm" data-reject="1">Not fixed, send to Block</button></div>`:''}
+  ${c.rating?`<p class="note">You rated the fix ${c.rating} of 5. Thank you.</p>`:''}`;
+}
+function renderPhone(){
+  const s=(screens[P.scr]||screens.home)();
+  const bare=!!s.bare;
+  $('appbar').classList.toggle('hide',bare);$('tabbar').classList.toggle('hide',bare);
+  const u=unread();
+  $('appbar').innerHTML=s.title?`<h2>${esc(s.title)}</h2><button class="iconbtn" aria-label="Alerts" id="bell">${I('bell')}${u?`<b>${u}</b>`:''}</button>`:`<div class="mark">${I('home')}</div><h2>Panchayat Setu</h2><button class="iconbtn" aria-label="Alerts" id="bell">${I('bell')}${u?`<b>${u}</b>`:''}</button><button class="iconbtn" aria-label="Profile" id="prof">${I('user')}</button>`;
+  $('pbody').innerHTML=s.html;
+  const tabs=[['home','home',t('home')],['schemes','doc',t('schemes')],['report','shield',t('rep')],['track','search',t('trk')],['works','build',t('works').split(' ')[0]]];
+  const cur={scheme:'schemes',elig:'home',sent:'report',work:'works'}[P.scr]||P.scr;
+  $('tabbar').innerHTML=tabs.map(([k,i,l])=>`<button data-go="${k}" class="${cur===k?'on':''}">${I(i)}${esc(l)}</button>`).join('');
+}
+const liveScreens=['home','schemes','scheme','works','work','sent'];
+function refreshPhone(){
+  const a=document.activeElement;
+  if(a&&$('screen').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+  if(liveScreens.includes(P.scr)||P.scr==='track')renderPhone();
+  else{const u=unread(),b=$('bell');if(b)b.innerHTML=I('bell')+(u?`<b>${u}</b>`:'')}
+}
+function openSheet(html){const sh=$('sheet');sh.firstElementChild.innerHTML='<div class="grab"></div>'+html;sh.classList.remove('hide')}
+function closeSheet(){$('sheet').classList.add('hide')}
+function toast(title,sub,open){const el=$('toast');el.innerHTML=`<div class="mark">${I('bell')}</div><div><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;el.dataset.open=open||'';el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),5000)}
+function ftoast(m){const el=$('ftoast');el.textContent=m;el.classList.add('on');clearTimeout(ftoast.t);ftoast.t=setTimeout(()=>el.classList.remove('on'),3800)}
+
+let tts;
+async function speak(){
+  const s=S.schemes.get(P.scheme);if(!s)return;
+  const on=x=>{const w2=$('wave'),b2=$('speak');w2&&w2.classList.toggle('play',x);if(b2)b2.innerHTML=I(x?'stop':'play')};
+  const text=s.name+'. '+W(s)+(P.lang==='en'?' You get '+s.ben+'. Last date '+fd(s.due)+'.':'');
+  if(speak.on){speak.on=false;try{speechSynthesis.cancel()}catch(e){}on(false);return}
+  speak.on=true;on(true);
+  try{await new Promise((res,rej)=>{const u=new SpeechSynthesisUtterance(text);u.lang={en:'en-IN',hi:'hi-IN',bn:'bn-IN',ne:'ne-NP'}[P.lang];u.onend=res;u.onerror=rej;speechSynthesis.speak(u)})}catch(e){}
+  speak.on=false;on(false);
+}
+
+const screen=$('screen');
+screen.addEventListener('click',async e=>{
+  const b=e.target.closest('button,a,[data-open]');
+  if(e.target.id==='sheet'){closeSheet();return}
+  if(!b)return;const d=b.dataset;
+  if(b.id==='toast'){b.classList.remove('on');if(d.open)go('scheme',{scheme:d.open});return}
+  if(d.lang){P.lang=d.lang;persist();renderPhone();return}
+  if(d.open){go('scheme',{scheme:d.open});return}
+  if(d.go){e.preventDefault();if(d.go==='report'&&P.scr!=='report')P.rp={i:0,cat:'',site:'',siteName:'',text:'',photo:''};if(d.go==='elig'&&P.scr!=='elig')P.el.i=0;go(d.go);return}
+  if(d.code){e.preventDefault();go('track',{track:d.code});return}
+  if(d.tag){P.tag=d.tag;renderPhone();return}
+  if(d.work){go('work',{work:d.work});return}
+  if(d.reportat){const w=S.works.get(d.reportat);P.rp={i:0,cat:'',site:w.id,siteName:w.name,text:'',photo:''};go('report');return}
+  if(d.ea){P.el.a[d.ea]=d.v;renderPhone();return}
+  if(d.el){const e2=P.el;if(d.el==='next')e2.i++;if(d.el==='back')e2.i--;if(d.el==='restart'){e2.i=0}renderPhone();return}
+  if(d.cat){P.rp.cat=d.cat;P.rp.i=1;renderPhone();return}
+  if(d.site!==undefined){const w=S.works.get(d.site);P.rp.site=d.site;P.rp.siteName=w?w.name:'Somewhere else';P.rp.i=2;renderPhone();return}
+  if(d.rp){P.rp.i+=d.rp==='next'?1:-1;renderPhone();return}
+  if(d.wr){const w=clone(S.works.get(P.work));w.rSum=(w.rSum||0)+ +d.wr;w.rN=(w.rN||0)+1;await put('works',w);ftoast('Thanks. Your rating is counted for this work.');feedPush('citizen','Rated '+w.name+' '+d.wr+' stars');return}
+  if(d.rate){const c=clone(S.complaints.get(P.track.trim().toUpperCase()));c.rating=+d.rate;logAdd(c,'citizen','Citizen rated the fix '+d.rate+' of 5.');if(+d.rate<=2){c.escalated=true;c.status='prog';delete c.resolvedAt;logAdd(c,'system','Low rating. Sent to Block officer for review.')}await put('complaints',c);pipe('Fix rated',[['Rating saved against the code only',''],[+d.rate<=2?'Low rating: reopened and sent to Block':'Complaint closed with citizen sign-off','']]);return}
+  if(d.reject){const c=clone(S.complaints.get(P.track.trim().toUpperCase()));c.escalated=true;c.status='prog';delete c.resolvedAt;logAdd(c,'citizen','Citizen says it is not fixed. Sent to Block officer.');await put('complaints',c);pipe('Fix rejected',[['Citizen rejected the fix',''],['Reopened, office cannot close it again alone',''],['Escalated to Block officer queue','']]);return}
+  if(b.id==='send'){await submitComplaint();return}
+  if(b.id==='copy'){try{await navigator.clipboard.writeText(P.last);b.innerHTML=I('check')+'Copied'}catch(err){b.textContent='Write it down: '+P.last}return}
+  if(b.id==='tgo'){P.track=$('tcode').value.trim().toUpperCase();renderPhone();return}
+  if(b.id==='speak'){speak();return}
+  if(b.id==='bell'){const n=notifs();openSheet(`<div class="sec" style="font-size:18px">Alerts</div><div class="list">${n.map(x=>`<button class="sc" ${x.open?`data-open="${esc(x.open)}"`:`data-code="${esc(x.code)}"`}><b style="font-size:15px">${esc(x.t)}</b>${x.at>P.seen?'<span class="new">New</span>':''}<p>${esc(x.s)} · ${ago(x.at)}</p></button>`).join('')||'<p class="note">No alerts yet.</p>'}</div>`);P.seen=now();persist();const bb=$('bell');if(bb)bb.innerHTML=I('bell');return}
+  if(b.id==='prof'){openSheet(`<div class="sec" style="font-size:18px">Your account</div><p class="plain">+91 ••••••${esc((P.phone||'0000').slice(-4))}<br><span class="note">Ward 7 · Pilot Gram Panchayat</span></p><div class="priv">${I('shield')}<span>Your complaints are not linked to this account. Codes saved on this phone: ${P.mine.length}</span></div><button class="btn line wide" id="signout">Sign out</button>`);return}
+  if(b.id==='signout'){P.signed=false;persist();go('splash');return}
+  if(b.id==='otpgo'){P.signed=true;persist();go('home');setTimeout(()=>{const n=schemes()[0];n&&toast(n.name,'New scheme for Ward 7. Tap to read.',n.id)},500);return}
+});
+screen.addEventListener('input',e=>{
+  const id=e.target.id;
+  if(id==='age'){P.el.a.age=e.target.value;$('agev').textContent=e.target.value}
+  if(id==='rtext'){P.rp.text=e.target.value;const pii=piiCheck(P.rp.text);$('pii').innerHTML=pii;const nb=screen.querySelector('[data-rp=next]');nb.disabled=!(P.rp.text.trim().length>=15&&!pii)}
+  if(id==='ph'){e.target.value=e.target.value.replace(/\D/g,'');P.phone=e.target.value;$('otpbox').classList.toggle('hide',P.phone.length!==10);if(P.phone.length===10)screen.querySelector('[data-otp="0"]').focus()}
+  if(e.target.dataset.otp!==undefined){e.target.value=e.target.value.replace(/\D/g,'').slice(-1);const n=screen.querySelector(`[data-otp="${+e.target.dataset.otp+1}"]`);if(e.target.value&&n)n.focus();$('otpgo').disabled=[...screen.querySelectorAll('[data-otp]')].some(x=>!x.value)}
+  if(id==='sq'){P.q=e.target.value;const q=P.q.toLowerCase();$('slist').innerHTML=schemes().filter(s=>(P.tag==='All'||(s.tags||[]).includes(P.tag))&&(!q||(s.name+' '+W(s)+' '+s.who).toLowerCase().includes(q))).map(card).join('')||'<p class="note" style="padding:12px 0">No scheme matches. Try another word.</p>'}
+  if(id==='hq'){P.q=e.target.value;go('schemes');const i=$('sq');i.focus();i.setSelectionRange(99,99)}
+});
+screen.addEventListener('change',e=>{
+  if(e.target.dataset.doc!==undefined){const s=P.scheme,i=+e.target.dataset.doc,a=new Set(P.docs[s]||[]);e.target.checked?a.add(i):a.delete(i);P.docs[s]=[...a];persist();renderPhone();return}
+  if(e.target.id!=='rphoto'||!e.target.files[0])return;
+  const img=new Image(),url=URL.createObjectURL(e.target.files[0]);
+  img.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,520/Math.max(img.width,img.height));c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);P.rp.photo=c.toDataURL('image/jpeg',.68);URL.revokeObjectURL(url);renderPhone()};
+  img.src=url;
+});
+screen.addEventListener('keydown',e=>{if(e.target.id==='tcode'&&e.key==='Enter'){P.track=e.target.value.trim().toUpperCase();renderPhone()}if(e.target.dataset.otp!==undefined&&e.key==='Backspace'&&!e.target.value){const p=screen.querySelector(`[data-otp="${+e.target.dataset.otp-1}"]`);p&&p.focus()}});
+
+async function submitComplaint(){
+  const r=P.rp;let code=newCode();while(S.complaints.has(code))code=newCode();
+  const dup=complaints().filter(c=>r.site&&c.site===r.site&&st(c)!=='res').length;
+  const c={code,cat:r.cat,site:r.site,siteName:r.siteName,text:r.text.trim(),photo:r.photo||'',at:now(),status:'new',dupCount:dup,log:[{at:now(),by:'system',t:'Filed anonymously. Routed to Ward 7 office.'}]};
+  P.mine=[code].concat(P.mine).slice(0,10);P.last=code;P.track=code;persist();
+  P.rp={i:0,cat:'',site:'',siteName:'',text:'',photo:''};
+  go('sent');
+  pipe('Complaint '+code,[['Received over an encrypted connection',''],['Name, phone and account detached','stored: none'],[r.photo?'Photo metadata stripped (location, camera)':'No photo attached',''],['Duplicate check',dup?dup+' similar open':'none found'],['Routed to Ward 7 office inbox',''],['15-day timer started','due '+fs(now()+15*D)],['Saved to the shared Firebase database','']]);
+  await put('complaints',c);
+}
+
+/* ================= presenter rail ================= */
+let feedLocal=[];
+function feedPush(who,t){feedLocal.unshift({at:now(),by:who,t});feedLocal=feedLocal.slice(0,10);renderFeed()}
+function pipe(title,steps){
+  $('pipe-t').textContent=title;
+  $('pipe-l').innerHTML=steps.map(([a,b])=>`<li><i>${I('check')}</i><span>${esc(a)}</span><small>${esc(b)}</small></li>`).join('');
+  const li=[...$('pipe-l').children];li.forEach((x,i)=>setTimeout(()=>x.classList.add('ok'),matchMedia('(prefers-reduced-motion:reduce)').matches?0:180*(i+1)));
+}
+function renderFeed(){
+  const ev=[];complaints().forEach(c=>(c.log||[]).forEach(l=>ev.push({at:l.at,by:l.by,t:(l.by==='system'?'':c.code+': ')+(l.by==='system'?c.code+' filed about '+(c.siteName||c.cat):l.t)})));
+  schemes().forEach(s=>ev.push({at:s.postedAt,by:'office',t:'Posted scheme: '+s.name}));
+  const W2={system:'Citizen',office:'Office',block:'Block',citizen:'Citizen'};
+  $('feed').innerHTML=ev.filter(x=>x.at<=now()).sort((a,b)=>b.at-a.at).slice(0,5).map(x=>`<div><span class="who ${x.by==='block'?'block':x.by==='office'?'':'citizen'}">${W2[x.by]||'System'}</span><span>${esc(x.t)}</span><small>${ago(x.at)}</small></div>`).join('');
+}
+const STEPS=[
+ ['user','Sign in with mobile and OTP','Pick a language, get a one-time code',()=>{P.phone='';go('splash')}],
+ ['bell','Get a scheme alert','Push alert in your language, with the last date',()=>{if(!P.signed){P.signed=true;persist()}go('home');setTimeout(()=>{const n=schemes()[0];n&&toast(n.name,'New scheme for Ward 7. Tap to read.',n.id)},300)}],
+ ['doc','Read a scheme card and listen','Plain words, voice, and a papers checklist',()=>{P.signed=true;go('scheme',{scheme:S.schemes.has('lb')?'lb':(schemes()[0]||{}).id})}],
+ ['check','Check "Am I eligible?"','Six taps, answers never leave the phone',()=>{P.signed=true;P.el={i:0,a:{age:34}};go('elig')}],
+ ['shield','Report a problem anonymously','Four steps, name-and-number check, secret code',()=>{P.signed=true;const w=S.works.get('w2');P.rp={i:2,cat:'Work quality',site:w?w.id:'',siteName:w?w.name:'Somewhere else',text:'The road near the school gate was repaired last month but the top layer is already coming off and stones are loose.',photo:''};go('report')}],
+ ['search','Track it and see escalation','After 15 days with no action it goes to the Block',()=>{P.signed=true;go('track',{track:P.mine[0]||'PS-4H7K-21'})}]
+];
+$('steps').innerHTML=STEPS.map((s,i)=>`<li><button data-s="${i}"><span class="n">${I(s[0])}</span><b>${s[1]}</b><span>${s[2]}</span></button></li>`).join('');
+$('steps').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){STEPS[+b.dataset.s][3]();if(innerWidth<860)screen.scrollIntoView({behavior:'smooth',block:'start'})}});
+
+/* ================= office ================= */
+const O={sec:'inbox',f:'open',q:'',sort:'risk',sel:null,proof:'',dirty:false};
+const STAFF=['Panchayat Secretary','Junior Engineer','Ward member','Executive Assistant'];
+const TEMPL=['Site visit planned this week.','Contractor told to fix this at their own cost.','Checked with the Block desk; waiting for their reply.','Need more detail: which part of the site?'];
+function renderONav(){
+  const open=complaints().filter(c=>st(c)!=='res').length;
+  const sec=[['inbox','inbox','Complaints',open],['schemes','megaphone','Schemes & notices',S.schemes.size],['works','build','Works',S.works.size],['log','list','Activity log','']];
+  $('onav').innerHTML=sec.map(([k,i,l,n])=>`<button data-sec="${k}" class="${O.sec===k?'on':''}">${I(i)}${l}${n!==''?`<em>${n}</em>`:''}</button>`).join('');
+}
+function renderOffice(){
+  renderONav();
+  const a=document.activeElement;
+  if(a&&$('opane').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.id!=='oq'){O.dirty=true;if(O.sec==='inbox')renderInboxRows();return}
+  ({inbox:renderInbox,schemes:renderOSchemes,works:renderOWorks,log:renderOLog})[O.sec]();
+}
+function inboxRows(){
+  const q=O.q.toLowerCase();
+  let rows=complaints().filter(c=>{const s=st(c);return(O.f==='all'||(O.f==='open'?s==='new'||s==='prog':s===O.f))&&(!q||(c.code+' '+c.cat+' '+c.siteName+' '+c.text).toLowerCase().includes(q))});
+  if(O.sort==='risk')rows.sort((x,y)=>(deadline(x)-now())-(deadline(y)-now()));
+  if(O.sort==='old')rows.sort((x,y)=>x.at-y.at);
+  return rows;
+}
+function renderInboxRows(){
+  const rows=inboxRows();
+  const tb=$('obody');if(!tb)return;
+  tb.innerHTML=rows.length?rows.map(c=>`<tr class="click ${O.sel===c.code?'sel':''}" data-c="${esc(c.code)}"><td><span class="mono">${esc(c.code)}</span>${now()-c.at<D&&c.status==='new'?' <span class="new">New</span>':''}</td><td><b style="font-weight:600">${esc(c.cat)}</b><br><span class="note">${esc(c.siteName||'')}${c.dupCount?' · +'+c.dupCount+' similar':''}</span></td><td>${pill(c)}</td><td>${sla(c)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty">Nothing here. Good work.</td></tr>`;
+  return rows;
+}
+function renderInbox(){
+  const fl=[['open','Open'],['esc','Escalated'],['res','Resolved'],['all','All']];
+  const cnt=k=>complaints().filter(c=>{const s=st(c);return k==='all'||(k==='open'?s==='new'||s==='prog':s===k)}).length;
+  const qv=O.q,hadFocus=document.activeElement&&document.activeElement.id==='oq';
+  $('opane').innerHTML=`<div class="lede"><div><h1>Complaint inbox</h1><p>Officers see the problem, the place and the evidence. Never who sent it. There is no delete button, and an escalated complaint can only be closed by the citizen or the Block.</p></div></div>
+  <div class="split"><div class="panel"><div class="ph"><h3>${cnt('open')} open · ${cnt('esc')} escalated</h3><div class="chips">${fl.map(([k,l])=>`<button class="chip ${O.f===k?'on':''}" data-f="${k}">${l} ${cnt(k)}</button>`).join('')}</div></div>
+  <div class="tools"><div class="search">${I('search')}<input id="oq" placeholder="Search code, place or words" value="${esc(qv)}" autocomplete="off"></div><select id="osort" aria-label="Sort"><option value="risk" ${O.sort==='risk'?'selected':''}>Closest to deadline</option><option value="new" ${O.sort==='new'?'selected':''}>Newest first</option><option value="old" ${O.sort==='old'?'selected':''}>Oldest first</option></select></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Code</th><th>Problem</th><th>Status</th><th>15-day clock</th></tr></thead><tbody id="obody"></tbody></table></div></div>
+  <div class="panel" id="odetail"></div></div>`;
+  const rows=renderInboxRows();
+  if(!O.sel||!S.complaints.has(O.sel))O.sel=rows[0]&&rows[0].code;
+  renderDetail();
+  if(hadFocus){const i=$('oq');i.focus();i.setSelectionRange(99,99)}
+}
+function renderDetail(){
+  const c=S.complaints.get(O.sel),el=$('odetail');if(!el)return;
+  if(!c){el.innerHTML='<div class="empty">Choose a complaint.</div>';return}
+  const s=st(c),stp=['Received','Seen','In progress',s==='esc'?'Escalated':'Resolved'],lvl={new:1,prog:2,res:3,esc:3}[s];
+  el.innerHTML=`<div class="detail"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="mono">${esc(c.code)}</span>${pill(c)}</div>
+  <h4>${esc(c.cat)}</h4><div class="stepper">${stp.map((x,i)=>`<div class="${i<=lvl?(i===3&&s==='esc'?'x':'on'):''}">${x}</div>`).join('')}</div>
+  <div class="anon">${I('eye')}<span>Sender hidden. No name, phone or house number is stored with this complaint.</span></div>
+  <p style="margin:0">${esc(c.text)}</p>${c.photo?`<img src="${c.photo}" alt="Photo from the site" style="margin-top:10px;max-height:180px">`:''}
+  <dl class="kv"><dt>Place</dt><dd>${esc(c.siteName||'—')}${c.dupCount?` · ${c.dupCount} other report${c.dupCount>1?'s':''}`:''}</dd><dt>Received</dt><dd>${fd(c.at)} · day ${ageD(c)}</dd><dt>Deadline</dt><dd>${s==='res'?'Met':fd(deadline(c))+(now()>deadline(c)?' · missed':'')}</dd>
+  <dt>Assigned to</dt><dd>${s==='res'?esc(c.assignee||'—'):`<select class="field" id="assign" style="min-height:38px;padding:4px 8px">${['Not assigned'].concat(STAFF).map(x=>`<option ${c.assignee===x?'selected':''}>${x}</option>`).join('')}</select>`}</dd></dl>
+  <div class="thread">${(c.log||[]).map(l=>`<div><small><b>${{system:'System',office:'Office',block:'Block officer',citizen:'Citizen'}[l.by]||''}</b>${fd(l.at)}</small>${esc(l.t)}</div>`).join('')}</div>
+  ${s!=='res'?`<select class="field" id="tplsel" aria-label="Quick reply" style="margin-bottom:8px"><option value="">Quick reply…</option>${TEMPL.map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>
+  <textarea class="field" id="reply" placeholder="Write an update. The citizen sees it on their code."></textarea>
+  <div class="acts"><button class="btn line" data-act="reply">Send update</button>${c.status==='new'?'<button class="btn line" data-act="prog">Mark in progress</button>':''}<button class="btn ink" data-act="res" ${c.escalated?'disabled title="Only the Block officer or the citizen can close this now"':''}>${I('camera')}Resolve with proof</button></div>
+  <div id="proofbox" class="hide" style="margin-top:12px"><label class="photo">${I('camera')}<span id="prooft">Attach a photo of the finished work</span><input type="file" accept="image/*" id="proof"></label><div class="acts"><button class="btn ink" data-act="resok" disabled id="resok">Confirm resolved</button><button class="btn line" data-act="resno">Cancel</button></div></div>`:''}</div>`;
+  O.dirty=false;
+}
+async function oAct(act){
+  const c=clone(S.complaints.get(O.sel));if(!c)return;const txt=(($('reply')||{}).value||'').trim();
+  if(act==='reply'){if(!txt){$('reply').focus();return}logAdd(c,'office',txt);if(c.status==='new')c.status='prog'}
+  if(act==='prog'){c.status='prog';logAdd(c,'office',txt||'The office has started looking into this.')}
+  if(act==='res'){$('proofbox').classList.remove('hide');return}
+  if(act==='resno'){$('proofbox').classList.add('hide');return}
+  if(act==='resok'){c.status='res';c.resolvedAt=now();c.proof=O.proof;logAdd(c,'office',(txt||'Fixed on site.')+' Proof photo attached.');O.proof=''}
+  $('reply')&&($('reply').value='');
+  await put('complaints',c);ftoast(act==='resok'?'Resolved. The citizen is asked to confirm the fix.':'Update sent to '+c.code+'.');
+}
+function renderOSchemes(){
+  const AUD={'Everyone in the Panchayat':1240,'Ward 7 only':312,'Farmers':486,'Senior citizens':198,'Women':604};
+  $('opane').innerHTML=`<div class="lede"><div><h1>Post a scheme or notice</h1><p>Write it once in plain words. Citizens in the chosen group get a push alert, and an SMS on basic phones.</p></div></div>
+  <div class="split"><div class="panel"><form class="form" id="postform">
+   <div class="two"><label>Scheme name<input class="field" id="f-name" required value="Free LPG connection camp"></label><label>Send to<select class="field" id="f-aud">${Object.keys(AUD).map(a=>`<option>${a}</option>`).join('')}</select></label></div>
+   <label>What it is, in plain words<textarea class="field" id="f-what" required>A free cooking gas connection for women in poor households who do not have one yet. Bring your papers to the camp at the Panchayat office.</textarea></label>
+   <div class="two"><label>Who can apply<input class="field" id="f-who" required value="Adult women from poor households with no LPG connection"></label><label>Benefit<input class="field" id="f-ben" required value="Free connection and first refill"></label></div>
+   <div class="two"><label>Papers needed (comma separated)<input class="field" id="f-doc" required value="Aadhaar card, Ration card, Bank passbook"></label><label>Last date<input class="field" id="f-date" type="date" required></label></div>
+   <div id="fchk" class="note"></div>
+   <div><button class="btn blue" type="submit">${I('megaphone')}Publish and send alert</button></div></form></div>
+   <div><div class="sec">Citizen preview</div><div class="mini" id="fprev"></div><div class="reach"><b id="freach">0</b><span class="note">households reached (sample register)</span></div>
+   <div class="sec" style="margin-top:18px">Posted</div><div class="list" style="border-color:var(--line)">${schemes().map(s=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)"><span><b style="font-weight:600">${esc(s.name)}</b><br><span class="note">${esc(s.aud||'Everyone')} · posted ${ago(s.postedAt)}</span></span><span class="note">closes ${fs(s.due)}</span></div>`).join('')}</div></div></div>`;
+  const dd=new Date(now()+35*D);$('f-date').value=dd.getFullYear()+'-'+String(dd.getMonth()+1).padStart(2,'0')+'-'+String(dd.getDate()).padStart(2,'0');
+  const prev=()=>{const v=id=>$(id).value.trim(),w=v('f-what'),words=w.split(/\s+/).filter(Boolean).length,long=w.split(/\s+/).filter(x=>x.length>12).length;
+   $('fprev').innerHTML=`<span class="pill p-prog">New scheme</span><div class="big" style="font-size:20px">${esc(v('f-name')||'Scheme name')}</div><p class="plain" style="font-size:14px">${esc(w)}</p><dl class="facts" style="font-size:13px"><div><dt>Who</dt><dd>${esc(v('f-who'))}</dd></div><div><dt>You get</dt><dd><b>${esc(v('f-ben'))}</b></dd></div></dl>`;
+   $('freach').textContent=AUD[$('f-aud').value].toLocaleString('en-IN');
+   $('fchk').innerHTML=words>45?'Plain-language check: try to keep it under 45 words.':long?'Plain-language check: '+long+' long word'+(long>1?'s':'')+'. Simpler words help.':'Plain-language check passed.'};
+  $('postform').addEventListener('input',prev);prev();
+  $('postform').addEventListener('submit',async e=>{
+    e.preventDefault();const v=id=>$(id).value.trim(),due=new Date($('f-date').value+'T17:00').getTime();
+    const s={id:'s'+Date.now().toString(36),name:v('f-name'),tags:[{'Farmers':'Farmers','Senior citizens':'Elderly','Women':'Women'}[$('f-aud').value]||'Everyone'],postedAt:now(),due:isNaN(due)?now()+30*D:due,what:{en:v('f-what')},who:v('f-who'),ben:v('f-ben'),docs:v('f-doc').split(',').map(x=>x.trim()).filter(Boolean),where:'Panchayat office',aud:$('f-aud').value};
+    await put('schemes',s);P.pending=s.id;
+    pipe('Scheme posted',[['Required fields checked',''],['Plain-language card built','English ready'],['Nepali, Bengali, Hindi queued','human check'],['Audience: '+s.aud,AUD[s.aud].toLocaleString('en-IN')+' households'],['Push alert sent; SMS for basic phones',''],['Shown on Block dashboard','']]);
+    ftoast('Published. Open the Citizen app to see the alert arrive.');
+  });
+}
+function renderOWorks(){
+  $('opane').innerHTML=`<div class="lede"><div><h1>Works</h1><p>Upload a dated progress photo at each stage. A work with no photo for 30 days is flagged to the Block officer.</p></div></div>
+  <div class="panel">${works().map(w=>{const d=Math.floor((now()-w.lastPhotoAt)/D);const open=complaints().filter(c=>c.site===w.id&&st(c)!=='res').length;return`<div class="wrow"><div><b>${esc(w.name)}</b><span>${esc(w.contractor)} · ${esc(w.budget)} · ${open} open report${open===1?'':'s'}${w.rN?' · ★ '+(w.rSum/w.rN).toFixed(1):''}</span></div><div><div class="bar4"><i style="width:${w.progress}%"></i></div><span>${w.progress}% · photo ${d<=0?'today':d+'d ago'}${d>30&&w.status!=='done'?' <span class="pill p-esc">Overdue</span>':''}</span></div><div class="acts" style="margin:0">${w.status!=='done'?`<button class="btn line sm" data-wp="${esc(w.id)}">${I('camera')}Add progress photo</button>`:'<span class="pill p-res">Finished</span>'}</div></div>`}).join('')}</div>`;
+}
+function renderOLog(){
+  const ev=[];complaints().forEach(c=>(c.log||[]).forEach(l=>ev.push({at:l.at,by:l.by,t:l.t,c:c.code})));schemes().forEach(s=>ev.push({at:s.postedAt,by:'office',t:'Posted scheme '+s.name,c:''}));
+  $('opane').innerHTML=`<div class="lede"><div><h1>Activity log</h1><p>Every officer action is recorded with its time. Nothing can be edited or removed here.</p></div></div>
+  <div class="panel"><div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Who</th><th>Complaint</th><th>What happened</th></tr></thead><tbody>${ev.filter(x=>x.at<=now()).sort((a,b)=>b.at-a.at).slice(0,60).map(x=>`<tr><td style="white-space:nowrap">${fd(x.at)}</td><td>${{system:'System',office:'Office',block:'Block',citizen:'Citizen'}[x.by]||''}</td><td class="mono">${esc(x.c)}</td><td>${esc(x.t)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+$('v-office').addEventListener('click',async e=>{
+  const b=e.target.closest('button,tr[data-c]');if(!b)return;const d=b.dataset;
+  if(d.sec){O.sec=d.sec;renderOffice();return}
+  if(d.f){O.f=d.f;O.sel=null;renderInbox();return}
+  if(d.c){O.sel=d.c;renderInboxRows();renderDetail();if(innerWidth<1100)$('odetail').scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(d.tpl){const r=$('reply');r.value=TEMPL[+d.tpl];r.focus();return}
+  if(d.act){oAct(d.act);return}
+  if(d.wp){const w=clone(S.works.get(d.wp));w.lastPhotoAt=now();w.progress=Math.min(100,w.progress+15);if(w.progress>=100){w.status='done';w.end=now()}await put('works',w);ftoast('Photo saved with date and location. Progress now '+w.progress+'%.');return}
+});
+$('v-office').addEventListener('input',e=>{if(e.target.id==='oq'){O.q=e.target.value;renderInboxRows()}});
+$('v-office').addEventListener('change',async e=>{
+  if(e.target.id==='osort'){O.sort=e.target.value;renderInboxRows()}
+  if(e.target.id==='tplsel'&&e.target.value!==''){const r=$('reply');r.value=TEMPL[+e.target.value];e.target.value='';r.focus()}
+  if(e.target.id==='assign'){const c=clone(S.complaints.get(O.sel));c.assignee=e.target.value==='Not assigned'?'':e.target.value;logAdd(c,'office','Assigned to '+e.target.value+'.');if(c.status==='new')c.status='prog';e.target.blur();await put('complaints',c)}
+  if(e.target.id==='proof'&&e.target.files[0]){const img=new Image(),url=URL.createObjectURL(e.target.files[0]);img.onload=()=>{const cv=document.createElement('canvas'),k=Math.min(1,480/Math.max(img.width,img.height));cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);O.proof=cv.toDataURL('image/jpeg',.65);URL.revokeObjectURL(url);$('prooft').textContent='Proof photo ready';$('resok').disabled=false};img.src=url}
+});
+$('v-office').addEventListener('focusout',()=>{if(O.dirty)setTimeout(()=>{const a=document.activeElement;if(!(a&&$('odetail')&&$('odetail').contains(a)))renderDetail()},0)});
+
+/* ================= block ================= */
+const UNITS=[{n:'Pilot municipal ward',o:5,od:1,r:71,ln:2,tr:[9,8,8,7,6,5]},{n:'Sample GP North',o:9,od:4,r:52,ln:19,tr:[6,7,7,8,9,9]},{n:'Sample GP East',o:3,od:0,r:83,ln:4,tr:[5,4,4,3,3,3]},{n:'Sample GP South',o:12,od:6,r:38,ln:41,tr:[8,9,10,11,11,12]}];
+const spark=(arr,cl)=>{const mx=Math.max(...arr,1),w=160,h=28,pts=arr.map((v,i)=>`${(i/(arr.length-1)*w).toFixed(1)},${(h-3-(v/mx)*(h-6)).toFixed(1)}`).join(' ');return`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${cl}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`};
+function renderBlock(){
+  const L=complaints(),open=L.filter(c=>st(c)!=='res'),E=L.filter(c=>st(c)==='esc'),R=L.filter(c=>st(c)==='res');
+  const tOpen=open.length+UNITS.reduce((a,u)=>a+u.o,0),tOver=E.length+UNITS.reduce((a,u)=>a+u.od,0);
+  const r30=L.length?Math.round(R.filter(c=>c.resolvedAt-c.at<=30*D).length/L.length*100):0;
+  const avg=R.length?Math.round(R.reduce((a,c)=>a+(c.resolvedAt-c.at),0)/R.length/D):0;
+  $('b-title').textContent=tOver?`${tOver} complaint${tOver===1?' has':'s have'} waited past 15 days`:'No complaint is past 15 days';
+  $('kpis').innerHTML=[['hot',tOver,'escalated past 15 days',[5,6,7,8,9,tOver],'var(--red)'],['',tOpen,'open across 5 units',[30,31,33,32,33,tOpen],'currentColor'],['',avg+' days','average time to resolve (pilot)',[21,19,16,14,12,avg],'var(--blue)'],['',r30+'%','resolved within 30 days (pilot)',[20,24,30,33,38,r30],'var(--blue)']]
+   .map(k=>`<div class="kpi ${k[0]}"><span>${k[2]}</span><b>${k[1]}</b>${spark(k[3],k[4])}</div>`).join('');
+  const bins=[['0–5 days',0,5,''],['6–10 days',6,10,''],['11–15 days',11,15,'w'],['Over 15 days',16,1e9,'x']].map(([l,a,b,c])=>[l,open.filter(x=>{const g=ageD(x);return g>=a&&g<=b}).length,c]);
+  const mx=Math.max(1,...bins.map(b=>b[1]));
+  $('ageing').innerHTML=bins.map(([l,n,c])=>`<div><span>${l}</span><span class="b"><i class="${c}" style="width:${n/mx*100}%"></i></span><strong>${n}</strong></div>`).join('')+'<p class="note" style="margin:8px 0 0">Pilot unit, live</p>';
+  const cats=CATS.map(([c])=>[c,L.filter(x=>x.cat===c).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),cm=Math.max(1,...cats.map(x=>x[1]));
+  $('bycat').innerHTML=cats.map(([c,n])=>`<div><span>${esc(c)}</span><span class="b"><i class="bl" style="width:${n/cm*100}%"></i></span><strong>${n}</strong></div>`).join('')+'<p class="note" style="margin:8px 0 0">All complaints in the pilot unit, live</p>';
+  const lastN=Math.floor((now()-Math.max(...schemes().map(s=>s.postedAt),0))/D);
+  const rows=[{n:'Pilot Gram Panchayat (Ward 7)',live:true,o:open.length,od:E.length,r:r30,ln:lastN}].concat(UNITS);
+  $('ubody').innerHTML=rows.map(u=>`<tr><td><b style="font-weight:600">${esc(u.n)}</b>${u.live?' <span class="new">Live</span>':''}</td><td>${u.o}</td><td>${u.od?`<span class="pill p-esc">${u.od}</span>`:'0'}</td><td><div class="meter"><div class="bar"><i style="width:${u.r}%"></i></div>${u.r}%</div></td><td>${u.ln<=0?'Today':u.ln===1?'Yesterday':u.ln+' days ago'}${u.ln>30?' <span class="pill p-esc">Silent</span>':''}</td></tr>`).join('');
+  const stale=works().filter(w=>w.status!=='done'&&now()-w.lastPhotoAt>30*D);
+  const fl=E.sort((a,b)=>a.at-b.at).map(c=>`<div class="flag"><span class="fi">${I('flag')}</span><div><b><span class="mono">${esc(c.code)}</span> · ${esc(c.cat)}</b><span>${esc(c.siteName||'')} · ${c.escalated?'citizen rejected the fix':'no action for '+ageD(c)+' days'}</span>
+   <div class="acts">${c.inspect?'<span class="pill p-prog">Inspection ordered</span>':`<button class="btn ink sm" data-b="inspect" data-c="${esc(c.code)}">Order inspection</button>`}<button class="btn line sm" data-b="extend" data-c="${esc(c.code)}">Give office 7 more days</button><button class="btn line sm" data-b="close" data-c="${esc(c.code)}">Close after review</button></div></div></div>`)
+   .concat(stale.map(w=>`<div class="flag"><span class="fi am">${I('camera')}</span><div><b>${esc(w.name)}</b><span>No progress photo for ${Math.floor((now()-w.lastPhotoAt)/D)} days · ${complaints().filter(c=>c.site===w.id&&st(c)!=='res').length} open report(s)</span></div></div>`))
+   .concat(`<div class="flag"><span class="fi am">${I('megaphone')}</span><div><b>Sample GP South</b><span>No scheme or notice posted in 41 days</span></div></div>`);
+  $('flags').innerHTML=fl.join('');$('flagn').textContent=(E.length+stale.length+1)+' items';
+}
+$('v-block').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-b]');if(!b)return;const c=clone(S.complaints.get(b.dataset.c));if(!c)return;
+  if(b.dataset.b==='inspect'){c.inspect=true;logAdd(c,'block','Block officer ordered a field inspection.');ftoast('Inspection ordered. The office and citizen can see it.')}
+  if(b.dataset.b==='extend'){c.extendedTo=now()+7*D;c.escalated=false;c.status='prog';logAdd(c,'block','Block officer gave the Panchayat 7 more days, until '+fd(now()+7*D)+'.');ftoast('Deadline moved to '+fd(now()+7*D)+'.')}
+  if(b.dataset.b==='close'){$('dlgc').innerHTML=`<form method="dialog" style="padding:20px;display:grid;gap:12px"><h3>Close ${esc(c.code)} after review</h3><p class="note" style="margin:0">The citizen will see this note on their code.</p><textarea class="field" id="cnote" required>Inspected on site. The contractor has repaired the work and the defect is fixed.</textarea><div class="acts"><button class="btn ink" value="ok">Close complaint</button><button class="btn line" value="no" formnovalidate>Cancel</button></div></form>`;const dl=$('dlg');dl.showModal();dl.onclose=async()=>{if(dl.returnValue!=='ok')return;const c2=clone(S.complaints.get(c.code));c2.status='res';c2.escalated=false;c2.resolvedAt=now();logAdd(c2,'block',$('cnote').value.trim()||'Closed after Block review.');await put('complaints',c2);ftoast(c2.code+' closed by the Block officer.')};return}
+  await put('complaints',c);
+});
+$('csv').addEventListener('click',async()=>{
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['Code','Category','Place','Status','Filed','Days open','Deadline','Assigned to','Rating']].concat(complaints().map(c=>[c.code,c.cat,c.siteName,LBL[st(c)],fd(c.at),ageD(c),fd(deadline(c)),c.assignee||'',c.rating||'']));
+  const csv=rows.map(r=>r.map(q).join(',')).join('\n');
+  try{await navigator.clipboard.writeText(csv);ftoast('Report copied as CSV. Paste it into a spreadsheet.')}catch(e){ftoast('Could not copy the report here.')}
+});
+
+/* ================= shell ================= */
+function renderAll(){
+  $('today').textContent=fd(now());
+  const E=complaints().filter(c=>st(c)==='esc').length,newO=complaints().filter(c=>c.status==='new'&&st(c)!=='esc').length;
+  $('t-off').textContent=newO;$('t-off').classList.toggle('hide',!newO);$('t-blk').textContent=E;$('t-blk').classList.toggle('hide',!E);
+  $('st-s').textContent=S.schemes.size;$('st-c').textContent=S.complaints.size;$('st-e').textContent=E;
+  refreshPhone();renderFeed();
+  const v=curView();if(v==='office')renderOffice();if(v==='block')renderBlock();
+}
+const curView=()=>['citizen','office','block'].includes(location.hash.slice(1))?location.hash.slice(1):'citizen';
+$('skip1').onclick=()=>setOffset(S.offset+1);
+$('skip5').onclick=()=>setOffset(S.offset+5);
+$('reset').onclick=()=>{
+  if(S.mode==='live'){setOffset(0);ftoast('Demo clock reset to today.');return}
+  try{localStorage.removeItem(SBK)}catch(e){}loadSandbox();P.mine=[];P.track='';persist();O.sel=null;go('home');schedule();ftoast('Sandbox reset to the sample data.');
+};
+function route(){
+  const v=curView();
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+  document.querySelectorAll('nav.tabs a').forEach(a=>{if(a.dataset.v===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(v==='office')renderOffice();if(v==='block')renderBlock();
+  if(v==='citizen'&&P.pending){const s=S.schemes.get(P.pending);P.pending=null;if(s){P.signed=true;go('home');setTimeout(()=>toast(s.name,'New notice from your Panchayat. Tap to read.',s.id),400)}}
+}
+addEventListener('hashchange',route);
+loadSandbox();
+setMode();
+renderPhone();
+renderAll();
+route();
+connect();
+
+</script>
+</body>
+</html>
